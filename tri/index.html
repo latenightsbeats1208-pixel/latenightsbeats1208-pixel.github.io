@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tri des prods — Late Nights</title>
+<meta name="theme-color" content="#0e0b14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tri LNB">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" href="icone-180.png">
+<style>
+  :root { --fond: #0e0b14; --panneau: #17121f; --ligne: #2a2236; --texte: #ece8f2; --doux: #9a90aa; --accent: #a78bfa; --vert: #15803d; }
+  * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--fond); color: var(--texte); }
+  body { font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100dvh; display: flex; flex-direction: column;
+         padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); overflow-x: clip; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  header { position: sticky; top: 0; z-index: 3; background: var(--fond); border-bottom: 1px solid var(--ligne); padding: calc(10px + env(safe-area-inset-top)) 14px 8px; }
+  .ligne1 { display: flex; align-items: center; gap: 8px; }
+  .onglets { display: flex; gap: 6px; flex: 1; overflow-x: auto; }
+  .onglets button { background: var(--panneau); color: var(--doux); border: 1px solid var(--ligne); border-radius: 9px; padding: 8px 14px; font-weight: 650; flex: none; min-height: 40px; }
+  .onglets button.actif { color: var(--texte); border-color: var(--accent); background: #251c36; }
+  .b-liste { background: var(--panneau); border: 1px solid var(--ligne); border-radius: 9px; padding: 8px 12px; font-weight: 650; min-height: 40px; flex: none; }
+  .ligne2 { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; color: var(--doux); flex-wrap: wrap; }
+  .ligne2 b { color: var(--texte); font-variant-numeric: tabular-nums; }
+  .pc { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+  .pc i { width: 9px; height: 9px; border-radius: 50%; background: #6b6478; display: inline-block; }
+  .pc.vivant i { background: #22c55e; }
+  .pc.attente i { background: #f59e0b; }
+  .barre { height: 6px; background: var(--ligne); border-radius: 3px; overflow: hidden; display: flex; margin-top: 7px; }
+  .barre span { height: 100%; display: block; }
+  main { flex: 1; padding: 16px 14px calc(var(--pied, 150px) + 18px); display: flex; flex-direction: column; gap: 16px; max-width: 760px; width: 100%; margin: 0 auto; }
+  .titre { font-size: 25px; line-height: 1.15; font-weight: 750; margin: 0; overflow-wrap: anywhere; }
+  .meta { color: var(--doux); font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+  .meta b { color: var(--texte); }
+  .avis { background: #2a2333; border: 1px solid #3d3150; border-radius: 10px; padding: 9px 12px; font-size: 14px; color: #d8ccef; }
+  .versions { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: thin; }
+  .versions button { flex: none; max-width: 78vw; background: var(--panneau); border: 1px solid var(--ligne); border-radius: 10px; padding: 8px 11px; font-size: 13.5px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .versions button.actif { border-color: var(--accent); background: #251c36; }
+  .tag { font-size: 10.5px; font-weight: 750; letter-spacing: .04em; padding: 1px 5px; border-radius: 3px; margin-right: 6px; background: #3a2f4d; color: #d8ccef; }
+  .tag.tp { background: #4a2b3b; color: #f5c6dc; }
+  .lecteur { background: var(--panneau); border: 1px solid var(--ligne); border-radius: 14px; padding: 14px; }
+  .commandes { display: flex; align-items: center; justify-content: center; gap: 22px; }
+  .commandes button { background: none; border: 1px solid var(--ligne); border-radius: 50%; width: 52px; height: 52px; font-size: 14px; font-weight: 650; color: var(--doux); }
+  .commandes button.jouer { width: 68px; height: 68px; border: 0; background: var(--accent); color: #140d22; font-size: 24px; }
+  .rail { height: 14px; background: var(--ligne); border-radius: 7px; position: relative; margin-top: 14px; touch-action: none; }
+  .rail span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 7px; }
+  .temps { display: flex; justify-content: space-between; color: var(--doux); font-size: 13px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .etat { font-size: 13.5px; color: var(--doux); }
+  .etat:empty, .statut:empty, .envoi:empty { display: none; }
+  .etat.erreur { color: #f87171; }
+  .choix { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .choix button { border: 2px solid transparent; border-radius: 13px; padding: 15px 8px; min-height: 64px; font-weight: 700; font-size: 15px; color: #fff; overflow-wrap: anywhere; }
+  .choix button:active { transform: scale(.97); }
+  .choix button.choisi { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
+  .choix button.ajout { background: transparent; border: 2px dashed var(--ligne); color: var(--doux); }
+  form.nouveau { display: flex; gap: 8px; flex-wrap: wrap; }
+  form.nouveau input { flex: 1 1 200px; background: var(--panneau); border: 1px solid var(--ligne); border-radius: 9px; padding: 11px 12px; font-size: 16px; }
+  form.nouveau button { background: var(--accent); color: #140d22; border: 0; border-radius: 9px; padding: 11px 16px; font-weight: 700; }
+  form.nouveau .err { color: #f87171; font-size: 13.5px; width: 100%; }
+  .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .actions button { background: var(--panneau); border: 1px solid var(--ligne); border-radius: 10px; padding: 11px 4px; font-size: 14px; min-height: 46px; white-space: nowrap; }
+  .actions button:disabled { opacity: .35; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; background: var(--fond); border-top: 1px solid var(--ligne);
+           padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  footer .dedans { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 5px; }
+  #b-ranger { width: 100%; background: var(--vert); color: #fff; border: 0; border-radius: 12px; padding: 14px; font-weight: 750; font-size: 16px; min-height: 52px; }
+  #b-ranger:disabled { background: var(--panneau); color: var(--doux); border: 1px solid var(--ligne); }
+  .statut { font-size: 12.5px; line-height: 1.35; color: var(--doux); text-align: center; }
+  .statut.ok { color: #6ee7b7; }
+  .statut.alerte { color: #fbbf24; }
+  .envoi { font-size: 12.5px; color: var(--doux); text-align: center; }
+  .envoi.retard { color: #fbbf24; }
+  /* liste */
+  #tiroir { position: fixed; inset: 0; z-index: 6; background: var(--fond); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+  #tiroir[hidden] { display: none; }
+  .t-haut { padding: 10px 14px; border-bottom: 1px solid var(--ligne); display: flex; flex-direction: column; gap: 8px; }
+  .t-haut .l { display: flex; gap: 8px; }
+  .t-haut input[type=search], .t-haut select { flex: 1; background: var(--panneau); border: 1px solid var(--ligne); border-radius: 9px; padding: 10px 12px; font-size: 16px; }
+  .t-haut button { background: var(--panneau); border: 1px solid var(--ligne); border-radius: 9px; padding: 10px 14px; font-weight: 650; }
+  .case { font-size: 14px; color: var(--doux); display: flex; gap: 8px; align-items: center; }
+  .case input { width: 20px; height: 20px; }
+  ul#liste { list-style: none; margin: 0; padding: 0 0 calc(20px + env(safe-area-inset-bottom)); overflow-y: auto; flex: 1; }
+  ul#liste li { padding: 12px 14px; border-bottom: 1px solid #1d1727; display: flex; gap: 8px; align-items: center; font-size: 14.5px; }
+  ul#liste li.actif { background: #2a2040; }
+  ul#liste li.seule .nom { color: var(--doux); font-style: italic; }
+  ul#liste li .nom { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  ul#liste li .an { color: var(--doux); font-size: 12px; }
+  ul#liste li.separateur { color: var(--doux); font-size: 12.5px; background: #120e19; }
+  .sg { font-size: 11px; padding: 2px 6px; border-radius: 4px; color: #fff; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; background: var(--c); border: 1px solid var(--c); flex: none; }
+  .sg.attente { background: transparent; color: var(--c); border-style: dashed; }
+  .sg.retour { --c: #9a90aa; background: transparent; color: var(--c); border-style: dashed; }
+  .t-bas { padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--ligne); font-size: 13px; color: var(--doux); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .t-bas button { background: none; border: 1px solid var(--ligne); border-radius: 8px; padding: 8px 12px; color: var(--doux); }
+  /* connexion */
+  .connexion { max-width: 520px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 18px 28px; display: flex; flex-direction: column; gap: 16px; }
+  .connexion .l { display: flex; gap: 8px; }
+  .connexion .l input { margin: 0; }
+  .connexion button.second { background: var(--panneau); color: var(--texte); border: 1px solid var(--ligne); flex: none; }
+  .installer { background: #1d2a1f; border: 1px solid #2f5235; border-radius: 12px; padding: 12px 14px; font-size: 15px; color: #d7f5dc; }
+  .installer b { color: #fff; }
+  .connexion h1 { font-size: 26px; margin: 0; }
+  .connexion ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 14px; }
+  .connexion a.bouton, .connexion button { display: inline-block; background: var(--accent); color: #140d22; border: 0; border-radius: 11px; padding: 13px 18px; font-weight: 750; text-decoration: none; text-align: center; }
+  .connexion input { width: 100%; background: var(--panneau); border: 1px solid var(--ligne); border-radius: 10px; padding: 13px; font-size: 16px; margin-bottom: 10px; }
+  .doux { color: var(--doux); font-size: 14px; }
+  .centre { text-align: center; padding: calc(60px + env(safe-area-inset-top)) 20px 60px; color: var(--doux); }
+  .centre b { display: block; color: var(--texte); font-size: 21px; margin-bottom: 8px; }
+  .flash { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 10px 18px; border-radius: 10px; color: #fff; font-weight: 700; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 9; max-width: 92vw; text-align: center; }
+  .flash.vu { opacity: 1; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="app"><div class="centre"><b>Chargement…</b></div></div>
+<div class="flash" id="flash"></div>
+<audio id="audio" preload="metadata"></audio>
+<script>
+{
+// ---------------------------------------------------------------- réglages
+const CONF = {
+  cle: 'cr5jytwuxvowbe4',                       // clé publique de l'appli Dropbox d'Erwin (connexion PKCE, sans secret)
+  dossier: '/LATE NIGHTS TRI',              // boîte aux lettres partagée avec le PC (synchro_telephone.py)
+  api: 'https://api.dropboxapi.com', contenu: 'https://content.dropboxapi.com', autorise: 'https://www.dropbox.com/oauth2/authorize',
+};
+if (['localhost', '127.0.0.1'].includes(location.hostname)) {   // essais : faux Dropbox local, jamais en ligne
+  const q = new URLSearchParams(location.search);
+  if (q.get('faux')) { const b = q.get('faux'); CONF.api = CONF.contenu = b; CONF.autorise = b + '/oauth2/authorize'; }
+  if (q.get('cle')) CONF.cle = q.get('cle');
+}
+const PALETTE = ['#7c3aed', '#d97706', '#10b981', '#3b82f6', '#ec4899', '#ef4444', '#14b8a6', '#a855f7', '#84cc16', '#f59e0b', '#06b6d4', '#e11d48'];
+const VIVANT_MS = 7 * 60 * 1000;   // le PC réécrit pc.json au moins toutes les 5 min
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const APPLI = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;   // ouverte depuis l'icône
+
+// ---------------------------------------------------------------- petits outils
+const $ = id => document.getElementById(id);
+const audio = $('audio');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '–:––';
+const maintenant = () => new Date().toISOString();
+const slug = g => g === 'R&B' ? 'rnb' : g.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const lire = k => { try { return JSON.parse(localStorage.getItem('tri.' + k)); } catch { return null; } };
+const ecrire = (k, v) => { try { localStorage.setItem('tri.' + k, JSON.stringify(v)); return true; } catch { return false; } };
+const effacer = k => { try { localStorage.removeItem('tri.' + k); } catch {} };
+const argDbx = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+const pl = (n, m) => n > 1 ? m + 's' : m;
+function heure(iso) { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }); }
+function flash(txt, bg) { const f = $('flash'); f.textContent = txt; f.style.background = bg; f.classList.add('vu'); clearTimeout(flash.t); flash.t = setTimeout(() => f.classList.remove('vu'), 1400); }
+function nomSousGenre(brut) {   // même règle que le PC (tri_sous_genres.nom_sous_genre)
+  const nom = String(brut || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!nom) return [null, 'Nom vide.'];
+  if (nom.length > 40) return [null, '40 caractères maximum.'];
+  if (/[<>:"/\\|?*\x00-\x1f]/.test(nom) || nom.endsWith('.')) return [null, 'Caractères interdits : < > : " / \\ | ? *'];
+  if (nom === 'TOPLINES' || /^20\d\d$/.test(nom)) return [null, 'Ce nom est réservé (TOPLINES ou une année).'];
+  return [nom, null];
+}
+
+// ---------------------------------------------------------------- Dropbox
+class Deconnecte extends Error {}
+async function jeton(forcer) {
+  const t = lire('jeton');
+  if (!t || !t.refresh) throw new Deconnecte('non connecté');
+  if (!forcer && t.acces && Date.now() < t.expire - 60000) return t.acces;
+  const r = await fetch(CONF.api + '/oauth2/token', { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: CONF.cle }) });
+  if (r.status === 400 || r.status === 401) { effacer('jeton'); throw new Deconnecte('connexion Dropbox expirée'); }
+  if (!r.ok) throw new Error('Dropbox ' + r.status);
+  const j = await r.json();
+  t.acces = j.access_token; t.expire = Date.now() + j.expires_in * 1000; ecrire('jeton', t);
+  return t.acces;
+}
+async function appel(url, init, essai = 0) {
+  init.headers = { ...init.headers, Authorization: 'Bearer ' + await jeton(essai > 0) };
+  const r = await fetch(url, init);
+  if (r.status === 401 && essai === 0) return appel(url, init, 1);
+  if (r.status === 429 && essai < 3) { await new Promise(ok => setTimeout(ok, 2000 * (essai + 1))); return appel(url, init, essai + 1); }
+  return r;
+}
+async function rpc(fn, corps) {
+  const r = await appel(`${CONF.api}/2/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+  const txt = await r.text();
+  if (!r.ok) { const e = new Error(`${fn} : ${r.status} ${txt.slice(0, 160)}`); e.status = r.status; e.corps = txt; throw e; }
+  return JSON.parse(txt);
+}
+async function telecharger(nom) {
+  const r = await appel(`${CONF.contenu}/2/files/download`, { method: 'POST', headers: { 'Dropbox-API-Arg': argDbx({ path: `${CONF.dossier}/${nom}` }) } });
+  if (!r.ok) throw new Error(`lecture ${nom} : ${r.status}`);
+  return JSON.parse(await r.text());
+}
+async function deposer(nom, obj) {
+  const r = await appel(`${CONF.contenu}/2/files/upload`, { method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': argDbx({ path: `${CONF.dossier}/${nom}`, mode: 'overwrite', mute: true }) },
+    body: JSON.stringify(obj) });
+  if (!r.ok) throw new Error(`envoi ${nom} : ${r.status}`);
+}
+async function lister() {
+  let d = await rpc('files/list_folder', { path: CONF.dossier, limit: 2000 });
+  let out = d.entries;
+  while (d.has_more) { d = await rpc('files/list_folder/continue', { cursor: d.cursor }); out = out.concat(d.entries); }
+  return Object.fromEntries(out.filter(e => e['.tag'] === 'file').map(e => [e.name, e.rev]));
+}
+const liens = new Map();
+async function lienAudio(dbx) {
+  const l = liens.get(dbx);
+  if (l && Date.now() - l.t < 3.5 * 3600e3) return l.url;
+  const j = await rpc('files/get_temporary_link', { path: dbx });
+  liens.set(dbx, { t: Date.now(), url: j.link });
+  return j.link;
+}
+
+// ---------------------------------------------------------------- état
+let MOI = lire('appareil');
+if (!MOI) {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(5)), b => b.toString(16).padStart(2, '0')).join('');
+  MOI = { appareil: id, nom: /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'navigateur',
+          choix: {}, ranger: {}, sous_genres: {}, maj: null };
+  ecrire('appareil', MOI);
+}
+const FICHIER_MOI = `appareil_${MOI.appareil}.json`;
+let PC = null, REVS = {}, AUTRES = {}, PRODS = {}, GENRE = lire('genre') || 'R&B';
+let cur = 0, fic = 0, histo = [], ajout = false, envoiEnRetard = false, envoiT = null, suiviT = null, sansReseau = false;
+let V = null;   // vue calculée du genre courant
+
+function vue(g) {
+  const pcg = (PC && PC.genres && PC.genres[g]) || { decisions: {}, a_ranger: [], applique: {}, sous_genres: [], sg_traites: [] };
+  const dec = { ...pcg.decisions }, attente = new Set(pcg.a_ranger), pasEncore = new Set(), fus = {};
+  for (const a of [MOI, ...Object.values(AUTRES)])
+    for (const [pid, c] of Object.entries((a.choix || {})[g] || {}))
+      if (!fus[pid] || c.quand > fus[pid].quand) fus[pid] = c;
+  for (const [pid, c] of Object.entries(fus)) {
+    const ap = pcg.applique[pid];
+    if (ap && ap >= c.quand) continue;            // déjà appliqué sur le PC (ou remplacé par un choix plus récent du PC)
+    if (c.sous_genre) dec[pid] = c.sous_genre; else delete dec[pid];
+    pasEncore.add(pid); attente.add(pid);
+  }
+  const sg = [...pcg.sous_genres];
+  for (const a of [MOI, ...Object.values(AUTRES)])
+    for (const x of ((a.sous_genres || {})[g] || [])) {
+      const [n] = nomSousGenre(x.nom);
+      if (n && !sg.some(s => s.toLowerCase() === n.toLowerCase())) sg.push(n);
+    }
+  return { dec, attente, pasEncore, sg, pcg };
+}
+const couleur = s => PALETTE[V.sg.indexOf(s) % PALETTE.length] || '#555';
+function encre(hex) {   // texte blanc ou sombre, celui qui se lit le mieux sur la couleur du sous-genre
+  const l = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const L = 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.056 ? '#fff' : '#140d22';
+}
+const pcVivant = () => !!(PC && PC.vu && Date.now() - Date.parse(PC.vu) < VIVANT_MS);
+
+// ---------------------------------------------------------------- envoi des choix (téléphone -> Dropbox)
+function enregistrer() {
+  MOI.maj = maintenant(); ecrire('appareil', MOI); ecrire('aenvoyer', true);
+  envoiEnRetard = true; rendreEnvoi();
+  clearTimeout(envoiT); envoiT = setTimeout(envoyer, 600);
+}
+async function envoyer() {
+  clearTimeout(envoiT);
+  try { await deposer(FICHIER_MOI, MOI); envoiEnRetard = false; sansReseau = false; ecrire('aenvoyer', false); }
+  catch (e) { if (e instanceof Deconnecte) return ecranConnexion(e.message); sansReseau = true; envoiT = setTimeout(envoyer, 8000); }
+  rendreEnvoi(); rendrePc();
+}
+addEventListener('online', () => { if (envoiEnRetard) envoyer(); actualiser(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (envoiEnRetard) envoyer(); actualiser(); } });
+
+// ---------------------------------------------------------------- lecture de l'état (Dropbox -> téléphone)
+async function actualiser(premier) {
+  clearTimeout(suiviT);
+  try {
+    const revs = await lister();
+    if (!revs['pc.json']) { if (premier) $('app').innerHTML = `<div class="centre"><b>Le PC n'a pas encore préparé le tri</b>Ouvre une fois l'outil de tri sur le PC (lancer_tri.bat), puis reviens ici.</div>`; return planifier(); }
+    if (revs['pc.json'] !== REVS['pc.json']) { PC = await telecharger('pc.json'); REVS['pc.json'] = revs['pc.json']; ecrire('pc', PC); }
+    if (PC.genres && !PC.genres[GENRE]) { GENRE = Object.keys(PC.genres)[0]; ecrire('genre', GENRE); premierRendu = true; }
+    for (const [nom, rev] of Object.entries(revs))
+      if (nom.startsWith('appareil_') && nom !== FICHIER_MOI && rev !== REVS[nom]) {
+        try { AUTRES[nom] = await telecharger(nom); REVS[nom] = rev; } catch {}
+      }
+    await chargerProds(revs);
+    sansReseau = false;
+    rafraichir();
+  } catch (e) {
+    if (e instanceof Deconnecte) return ecranConnexion(e.message);
+    sansReseau = true;
+    if (!PRODS[GENRE]) {
+      $('app').innerHTML = `<div class="centre"><b>Pas de réseau</b>${esc(e.message)}<br><br><button class="b-liste" id="b-re">Réessayer</button></div>`;
+      $('b-re').onclick = () => actualiser(true);
+    } else rendrePc();
+  }
+  planifier();
+}
+function planifier() {
+  const vite = PC && PC.rangement && PC.rangement.en_cours || (V && demandeEnAttente() && pcVivant());
+  suiviT = setTimeout(() => { if (!document.hidden) actualiser(); else planifier(); }, vite ? 3000 : 15000);
+}
+async function chargerProds(revs) {
+  const nom = `prods_${slug(GENRE)}.json`;
+  const cache = lire('prods.' + slug(GENRE));
+  if (PRODS[GENRE] && PRODS[GENRE].rev === revs[nom]) return;
+  if (cache && cache.rev === revs[nom]) { PRODS[GENRE] = cache; return; }
+  if (!revs[nom]) { PRODS[GENRE] = { rev: null, prods: [] }; return; }
+  if (!PRODS[GENRE]) $('app').innerHTML = `<div class="centre"><b>Chargement des prods ${esc(GENRE)}…</b>Une fois par mise à jour du catalogue.</div>`;
+  const d = await telecharger(nom);
+  PRODS[GENRE] = { rev: revs[nom], prods: d.prods };
+  ecrire('prods.' + slug(GENRE), PRODS[GENRE]);
+}
+
+// ---------------------------------------------------------------- écran principal
+const P = () => (PRODS[GENRE] || { prods: [] }).prods;
+let premierRendu = true;
+function rafraichir() {
+  V = vue(GENRE);
+  if (premierRendu || !$('scene')) {
+    premierRendu = false;
+    const ps = P();
+    cur = Math.max(0, ps.findIndex(p => !V.dec[p.id]));
+    gabarit(); rendreScene(false);
+  } else { rendreTete(); rendreEtiquette(); rendreChoix(); }
+  rendreRanger(); rendreEnvoi(); rendrePc();
+  if (!$('tiroir').hidden) rendreListe();
+}
+function gabarit() {
+  $('app').innerHTML = `
+  <header>
+    <div class="ligne1"><div class="onglets" id="onglets"></div><button class="b-liste" id="b-liste">Liste</button></div>
+    <div class="barre" id="barre"></div>
+    <div class="ligne2"><span id="compte"></span><span class="pc" id="pc"><i></i><span></span></span></div>
+  </header>
+  <main id="scene"></main>
+  <footer><div class="dedans"><button id="b-ranger" disabled>Ranger dans Dropbox</button><div class="statut" id="statut"></div><div class="envoi" id="envoi"></div></div></footer>
+  <div id="tiroir" hidden>
+    <div class="t-haut">
+      <div class="l"><input type="search" id="cherche" placeholder="Chercher une prod…" autocomplete="off"><button id="b-fermer">Fermer</button></div>
+      <div class="l"><select id="filtre-an"></select>
+        <select id="depart" aria-label="Démarrer l'écoute à"><option value="0">Écoute à 0 %</option><option value="0.2">Écoute à 20 %</option><option value="0.3">Écoute à 30 %</option><option value="0.45">Écoute à 45 %</option></select></div>
+      <label class="case"><input type="checkbox" id="non-triees"> Passer directement aux prods non triées</label>
+      <div class="doux" style="font-size:12.5px">Étiquette pleine : rangée dans Dropbox · pointillés : pas encore</div>
+    </div>
+    <ul id="liste"></ul>
+    <div class="t-bas"><span id="t-appareil"></span><button id="b-deco">Déconnecter Dropbox</button></div>
+  </div>`;
+  $('depart').value = lire('depart') ?? '0.3';
+  $('non-triees').checked = lire('nontriees') ?? true;
+  $('b-liste').onclick = () => { $('tiroir').hidden = false; rendreListe(); };
+  $('b-fermer').onclick = () => { $('tiroir').hidden = true; };
+  $('cherche').oninput = rendreListe;
+  $('filtre-an').onchange = rendreListe;
+  $('depart').onchange = () => ecrire('depart', $('depart').value);
+  $('non-triees').onchange = () => ecrire('nontriees', $('non-triees').checked);
+  $('liste').onclick = e => { const li = e.target.closest('li[data-i]'); if (li) { $('tiroir').hidden = true; aller(+li.dataset.i); } };
+  $('b-deco').onclick = deconnecter;
+  $('b-ranger').onclick = ranger;
+  const pied = document.querySelector('footer');
+  new ResizeObserver(() => document.documentElement.style.setProperty('--pied', pied.offsetHeight + 'px')).observe(pied);
+  $('t-appareil').textContent = `Cet appareil : ${MOI.nom} ${MOI.appareil}`;
+  const ans = [...new Set(P().flatMap(p => p.annees))].sort().reverse();
+  $('filtre-an').innerHTML = '<option value="">Toutes les années</option>' + ans.map(a => `<option>${esc(a)}</option>`).join('');
+  rendreTete();
+}
+function rendreTete() {
+  const genres = PC && PC.genres ? Object.keys(PC.genres) : [GENRE];
+  $('onglets').innerHTML = genres.map(g => `<button data-g="${esc(g)}" class="${g === GENRE ? 'actif' : ''}">${esc(g)}</button>`).join('');
+  document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => changerGenre(b.dataset.g));
+  const ps = P(), vals = Object.values(V.dec);
+  const n = ps.filter(p => V.dec[p.id]).length;
+  $('barre').innerHTML = V.sg.map(s => { const k = vals.filter(x => x === s).length; return `<span style="width:${100 * k / (ps.length || 1)}%;background:${couleur(s)}"></span>`; }).join('');
+  $('compte').innerHTML = `<b>${n}</b> / ${ps.length} triées`;
+}
+async function changerGenre(g) {
+  if (g === GENRE) return;
+  audio.pause(); GENRE = g; ecrire('genre', g); premierRendu = true; histo = []; fic = 0;
+  try { await chargerProds(await lister()); } catch (e) { if (e instanceof Deconnecte) return ecranConnexion(e.message); flash('Pas de réseau', '#b91c1c'); }
+  rafraichir();
+}
+function textePlace(p) {
+  if (V.dec[p.id]) return V.pasEncore.has(p.id) ? '· pas encore envoyée au PC' : V.attente.has(p.id) ? '· pas encore dans Dropbox' : '· dans Dropbox ✓';
+  return V.attente.has(p.id) ? '· retournera dans son dossier d\'origine au prochain rangement' : '';
+}
+function rendreEtiquette() {
+  const p = P()[cur]; if (!p || !$('etiquette')) return;
+  const d = V.dec[p.id];
+  $('etiquette').innerHTML = d ? `Rangée en <b style="color:${couleur(d)}">${esc(d)}</b> ${esc(textePlace(p))}` : `Pas encore triée ${esc(textePlace(p))}`;
+}
+function rendreScene(jouer = true) {
+  const p = P()[cur];
+  if (!p) { $('scene').innerHTML = '<div class="centre"><b>Aucune prod</b>Rien à trier dans ce genre pour l\'instant.</div>'; return; }
+  const f = p.fichiers[fic];
+  const nb = p.fichiers.filter(x => !x.tp).length, nt = p.fichiers.length - nb;
+  $('scene').innerHTML = `
+    <div>
+      <p class="titre">${esc(p.titre)}</p>
+      <div class="meta"><span>Prod <b>${cur + 1}</b> / ${P().length}</span><span>BPM <b>${esc(p.bpm || '—')}</b></span>
+        <span>Année <b>${esc(p.annees.join(', ') || '—')}</b></span><span><b>${nb}</b> beat · <b>${nt}</b> ${pl(nt, 'topline')}</span></div>
+      <div class="meta" id="etiquette"></div>
+    </div>
+    ${p.topline_seule ? '<div class="avis">Topline sans beat du même titre : tu peux la ranger, ou la passer.</div>' : ''}
+    ${p.fichiers.length > 1 ? `<div class="versions">${p.fichiers.map((x, i) => `<button data-v="${i}" class="${i === fic ? 'actif' : ''}"><span class="tag ${x.tp ? 'tp' : ''}">${x.tp ? 'TOPLINE' : 'BEAT'}</span>${esc(x.nom)}</button>`).join('')}</div>` : ''}
+    <div class="lecteur">
+      <div class="commandes"><button id="b-moins" aria-label="Reculer de 10 secondes">−10</button><button class="jouer" id="b-jouer" aria-label="Lecture">▶</button><button id="b-plus" aria-label="Avancer de 10 secondes">+10</button></div>
+      <div class="rail" id="rail"><span id="pos"></span></div>
+      <div class="temps"><span id="t-cur">0:00</span><span id="t-tot">${fmt(f.duree)}</span></div>
+    </div>
+    <div class="etat" id="etat"></div>
+    <div class="choix" id="choix"></div>
+    <form class="nouveau" id="f-ajout" ${ajout ? '' : 'hidden'}><input id="i-ajout" maxlength="40" placeholder="Nom du sous-genre" autocomplete="off"><button type="submit">Ajouter</button><span class="err" id="e-ajout"></span></form>
+    <div class="actions"><button id="b-prec" ${histo.length ? '' : 'disabled'}>← Retour</button><button id="b-passer">Passer →</button><button id="b-retirer">Retirer</button></div>`;
+  rendreEtiquette(); rendreChoix();
+  document.querySelectorAll('.versions button').forEach(b => b.onclick = () => { fic = +b.dataset.v; rendreScene(); });
+  $('b-jouer').onclick = basculer;
+  $('b-moins').onclick = () => { audio.currentTime = Math.max(0, audio.currentTime - 10); };
+  $('b-plus').onclick = () => { if (audio.duration) audio.currentTime = Math.min(audio.duration - 0.5, audio.currentTime + 10); };
+  const viser = e => { const r = $('rail').getBoundingClientRect(); if (audio.duration) audio.currentTime = audio.duration * Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  $('rail').onpointerdown = e => { viser(e); $('rail').setPointerCapture(e.pointerId); $('rail').onpointermove = viser; };
+  $('rail').onpointerup = () => { $('rail').onpointermove = null; };
+  $('f-ajout').onsubmit = e => { e.preventDefault(); ajouterSousGenre($('i-ajout').value); };
+  $('b-prec').onclick = precedente;
+  $('b-passer').onclick = () => suivante();
+  $('b-retirer').onclick = () => decider(null);
+  $('b-retirer').disabled = !V.dec[p.id];
+  charger(p, f, jouer);
+}
+function rendreChoix() {
+  const p = P()[cur]; if (!p || !$('choix')) return;
+  const d = V.dec[p.id];
+  $('choix').innerHTML = V.sg.map((s, i) => `<button data-i="${i}" class="${d === s ? 'choisi' : ''}" style="background:${couleur(s)};color:${encre(couleur(s))}">${esc(s)}</button>`).join('') +
+    '<button class="ajout" id="b-ajout">+ Nouveau</button>';
+  document.querySelectorAll('#choix button[data-i]').forEach(b => b.onclick = () => decider(V.sg[+b.dataset.i]));
+  $('b-ajout').onclick = () => { ajout = true; $('f-ajout').hidden = false; $('i-ajout').focus(); };
+  if ($('b-retirer')) $('b-retirer').disabled = !d;
+}
+function visible(p) {
+  const q = ($('cherche') && $('cherche').value || '').trim().toLowerCase(), an = $('filtre-an') ? $('filtre-an').value : '';
+  return (!q || p.titre.toLowerCase().includes(q)) && (!an || p.annees.includes(an));
+}
+function rendreListe() {
+  let html = '', sep = false;
+  P().forEach((p, i) => {
+    if (!visible(p)) return;
+    if (p.topline_seule && !sep) { html += '<li class="separateur">Toplines sans beat trouvé (facultatif)</li>'; sep = true; }
+    const d = V.dec[p.id], att = V.attente.has(p.id);
+    html += `<li data-i="${i}" class="${i === cur ? 'actif' : ''} ${p.topline_seule ? 'seule' : ''}"><span class="nom">${esc(p.titre)}</span><span class="an">${esc(p.annees.join(' · ') || '—')}</span>` +
+      (d ? `<span class="sg ${att ? 'attente' : ''}" style="--c:${couleur(d)}">${esc(d)}</span>` : att ? '<span class="sg retour">↩ origine</span>' : '') + '</li>';
+  });
+  $('liste').innerHTML = html || '<li class="separateur">Aucune prod pour ce filtre</li>';
+  const a = $('liste').querySelector('li.actif'); if (a) a.scrollIntoView({ block: 'center' });
+}
+
+// ---------------------------------------------------------------- audio
+async function charger(p, f, jouer) {
+  audio.pause();
+  const n = (charger.n = (charger.n || 0) + 1);
+  $('etat').className = 'etat';
+  if (!f.dbx) { $('etat').textContent = 'Fichier introuvable dans Dropbox : passe ou choisis une autre version.'; $('etat').className = 'etat erreur'; return; }
+  $('etat').textContent = 'Chargement depuis Dropbox…';
+  try {
+    const url = await lienAudio(f.dbx);
+    if (n !== charger.n) return;
+    audio.dataset.depart = lire('depart') ?? '0.3';
+    audio.dataset.jouer = jouer ? '1' : '';
+    audio.src = url;
+    $('etat').textContent = '';
+  } catch (e) {
+    if (e instanceof Deconnecte) return ecranConnexion(e.message);
+    $('etat').textContent = 'Pas de réseau pour écouter : ' + e.message; $('etat').className = 'etat erreur';
+  }
+  if ('mediaSession' in navigator) {
+    try { navigator.mediaSession.metadata = new MediaMetadata({ title: p.titre, artist: 'Late Nights · tri ' + GENRE }); } catch {}
+  }
+}
+audio.addEventListener('loadedmetadata', () => {
+  const dep = parseFloat(audio.dataset.depart || 0);
+  if (dep && audio.duration) audio.currentTime = audio.duration * dep;
+  if (audio.dataset.jouer) audio.play().catch(() => { if ($('etat')) $('etat').textContent = 'Appuie sur ▶ pour écouter.'; });
+});
+audio.addEventListener('timeupdate', () => {
+  if (!$('pos')) return;
+  $('pos').style.width = `${100 * audio.currentTime / (audio.duration || 1)}%`;
+  $('t-cur').textContent = fmt(audio.currentTime);
+  if (audio.duration) $('t-tot').textContent = fmt(audio.duration);
+});
+audio.addEventListener('play', () => $('b-jouer') && ($('b-jouer').textContent = '❚❚'));
+audio.addEventListener('pause', () => $('b-jouer') && ($('b-jouer').textContent = '▶'));
+audio.addEventListener('waiting', () => $('etat') && !$('etat').textContent && ($('etat').textContent = 'Mise en mémoire…'));
+audio.addEventListener('playing', () => $('etat') && $('etat').textContent === 'Mise en mémoire…' && ($('etat').textContent = ''));
+audio.addEventListener('error', () => { if (!$('etat') || !audio.src) return; $('etat').textContent = 'Lecture impossible pour ce fichier : essaie une autre version ou passe.'; $('etat').className = 'etat erreur'; });
+function basculer() { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); }
+if ('mediaSession' in navigator) {
+  try {
+    navigator.mediaSession.setActionHandler('play', () => audio.play());
+    navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+    navigator.mediaSession.setActionHandler('seekbackward', () => { audio.currentTime = Math.max(0, audio.currentTime - 10); });
+    navigator.mediaSession.setActionHandler('seekforward', () => { audio.currentTime += 10; });
+  } catch {}
+}
+
+// ---------------------------------------------------------------- choix
+function decider(sg) {
+  const p = P()[cur]; if (!p) return;
+  MOI.choix[GENRE] = MOI.choix[GENRE] || {};
+  MOI.choix[GENRE][p.id] = { sous_genre: sg, quand: maintenant() };
+  enregistrer();
+  V = vue(GENRE);
+  flash(sg ? `${p.titre} → ${sg}` : 'Classement retiré', sg ? couleur(sg) : '#555');
+  rendreTete(); rendreRanger();
+  if (sg) suivante(); else { rendreEtiquette(); rendreChoix(); }
+}
+function ajouterSousGenre(brut) {
+  const [nom, err] = nomSousGenre(brut);
+  if (err) { $('e-ajout').textContent = err; return; }
+  if (V.sg.some(s => s.toLowerCase() === nom.toLowerCase())) { $('e-ajout').textContent = `« ${nom} » existe déjà.`; return; }
+  MOI.sous_genres[GENRE] = MOI.sous_genres[GENRE] || [];
+  MOI.sous_genres[GENRE].push({ nom, quand: maintenant() });
+  enregistrer();
+  ajout = false; V = vue(GENRE);
+  flash(`Sous-genre ajouté : ${nom}`, couleur(nom));
+  $('f-ajout').hidden = true; $('i-ajout').value = ''; $('e-ajout').textContent = '';
+  rendreChoix(); rendreTete();
+}
+function suivante() {
+  const ps = P(), seul = lire('nontriees') ?? true;
+  for (let k = 1; k <= ps.length; k++) {
+    const i = (cur + k) % ps.length, p = ps[i];
+    if (!visible(p) || (seul && V.dec[p.id])) continue;
+    return aller(i);
+  }
+  audio.pause();
+  $('scene').innerHTML = `<div class="centre"><b>Tout est trié 🎉</b>${ps.filter(p => V.dec[p.id]).length} prods classées en ${esc(GENRE)}. Appuie sur « Ranger dans Dropbox » en bas.</div>`;
+}
+function aller(i) { histo.push(cur); cur = i; fic = 0; rendreScene(true); window.scrollTo(0, 0); }
+function precedente() { if (histo.length) { cur = histo.pop(); fic = 0; rendreScene(true); } }
+
+// ---------------------------------------------------------------- rangement : demandé ici, fait par le PC
+function demandeEnAttente() {
+  const q = MOI.ranger[GENRE];
+  return !!q && !(V.pcg.ranger_traite && V.pcg.ranger_traite >= q);
+}
+function texteRapport(r) {
+  const v = r.verification, ecart = v ? v.n_manquants + v.n_en_trop + v.n_faux : 0, nEc = Object.keys(r.ecartees || {}).length;
+  let t = `${r.prods} ${pl(r.prods, 'prod')} ${pl(r.prods, 'rangée')} (${r.fichiers} fichiers)`;
+  if (r.retours) t += `, dont ${r.retours} remise(s) à l'origine`;
+  if (v) t += ecart ? ` · ⚠ relecture Dropbox : ${ecart} écart(s), préviens Claude` : ` · relu dans Dropbox : les ${v.attendus} fichiers ${r.genre} sont à leur place`;
+  if (r.echecs && r.echecs.length) t += ` · ⚠ ${r.echecs.length} fichier(s) non déplacé(s) : redemande`;
+  if (r.arret) t += ` · ⚠ ${r.arret}`;
+  if (nEc) t += ` · ⚠ ${nEc} prod(s) laissée(s) de côté (nom déjà pris)`;
+  return { t, ok: !!r.ok && !nEc };
+}
+function rendreRanger() {
+  const b = $('b-ranger'), st = $('statut'); if (!b) return;
+  const rg = PC && PC.rangement, n = V.attente.size;
+  st.className = 'statut'; st.textContent = '';
+  if (rg && rg.en_cours && pcVivant()) {
+    b.disabled = true; b.textContent = rg.total ? `Rangement… ${rg.fait} / ${rg.total} fichiers` : 'Rangement…';
+    st.textContent = `${rg.genre} · ${rg.etape || ''} · tu peux continuer à trier`;
+    return;
+  }
+  if (demandeEnAttente()) {
+    b.disabled = true; b.textContent = 'Rangement demandé ✓';
+    st.className = 'statut alerte';
+    st.textContent = !pcVivant() ? 'PC éteint : la demande est gardée, le rangement se fera tout seul au prochain allumage du PC (outil de tri ouvert).'
+      : !PC.outil ? 'PC allumé mais l\'outil de tri est fermé : la demande sera faite dès son ouverture.'
+      : envoiEnRetard ? 'Envoi de la demande au PC…' : 'Le PC a reçu la demande, démarrage…';
+    return;
+  }
+  b.disabled = n === 0;
+  b.textContent = n ? `Ranger dans Dropbox · ${n} ${pl(n, 'prod')}` : 'Tout est rangé dans Dropbox ✓';
+  if (rg && rg.erreur && rg.genre === GENRE) { st.className = 'statut alerte'; st.textContent = '⚠ Rangement arrêté : ' + rg.erreur; }
+  else if (rg && rg.rapport && rg.rapport.genre === GENRE) { const x = texteRapport(rg.rapport); st.className = 'statut ' + (x.ok ? 'ok' : 'alerte'); st.textContent = (x.ok ? '✓ ' : '') + x.t; }
+}
+function ranger() {
+  const n = V.attente.size;
+  if (!n) return;
+  const quand = pcVivant() && PC.outil ? 'Le PC est allumé : ça commence tout de suite.' : 'Le PC est éteint : ta demande est gardée et le rangement se fera au prochain allumage du PC.';
+  if (!confirm(`Ranger ${n} ${pl(n, 'prod')} ${GENRE} dans Dropbox ?\n\nChaque prod part dans le dossier de son sous-genre, ses toplines dans son sous-dossier TOPLINES.\n${quand}`)) return;
+  MOI.ranger[GENRE] = maintenant();
+  enregistrer(); rendreRanger();
+  clearTimeout(suiviT); suiviT = setTimeout(actualiser, 2500);
+}
+function rendreEnvoi() {
+  const e = $('envoi'); if (!e) return;
+  if (envoiEnRetard && sansReseau) { e.className = 'envoi retard'; e.textContent = 'Hors ligne : tes choix sont gardés sur le téléphone, envoi dès que le réseau revient.'; }
+  else if (envoiEnRetard) { e.className = 'envoi'; e.textContent = 'Enregistrement…'; }
+  else { e.className = 'envoi'; e.textContent = MOI.maj ? 'Choix enregistrés dans Dropbox ✓' : ''; }
+}
+function rendrePc() {
+  const el = $('pc'); if (!el) return;
+  const vivant = pcVivant();
+  el.className = 'pc ' + (sansReseau ? 'attente' : vivant && PC.outil ? 'vivant' : '');
+  el.querySelector('span').textContent = sansReseau ? 'Hors ligne' : vivant ? (PC.outil ? 'PC allumé' : 'PC allumé, outil fermé') : `PC éteint${PC && PC.vu ? ' (vu ' + heure(PC.vu) + ')' : ''}`;
+  rendreRanger();
+}
+
+// ---------------------------------------------------------------- connexion à Dropbox (une fois par appareil)
+const b64url = a => btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function ecranConnexion(raison) {
+  audio.pause();
+  let verif = lire('verif');
+  if (!verif) { verif = b64url(crypto.getRandomValues(new Uint8Array(48))); ecrire('verif', verif); }
+  const defi = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verif)));
+  const url = `${CONF.autorise}?client_id=${encodeURIComponent(CONF.cle)}&response_type=code&token_access_type=offline&code_challenge_method=S256&code_challenge=${defi}`;
+  $('app').innerHTML = `
+  <div class="connexion">
+    <h1>Tri des prods</h1>
+    ${raison && raison !== 'non connecté' ? `<div class="avis">${esc(raison)} : reconnecte ce téléphone.</div>` : ''}
+    ${IOS && !APPLI ? `<div class="installer"><b>D'abord, installe l'appli :</b> touche le bouton Partager de Safari (le carré avec une flèche),
+      puis « Sur l'écran d'accueil ». Ouvre ensuite <b>Tri LNB</b> depuis son icône et connecte Dropbox là-dedans
+      (l'appli et Safari ne partagent pas leur connexion).</div>` : ''}
+    <p class="doux">Une seule fois : relie l'appli à ton Dropbox. Le PC et le téléphone s'échangent tes choix par le dossier ${esc(CONF.dossier)}.</p>
+    <ol>
+      <li><a class="bouton" id="a-dbx" href="${esc(url)}" target="_blank" rel="noopener">Ouvrir Dropbox</a></li>
+      <li>Touche « Autoriser », puis copie le code que Dropbox affiche et reviens ici.</li>
+      <li><form id="f-code"><div class="l"><input id="i-code" placeholder="Code Dropbox" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="second" id="b-coller">Coller</button></div>
+        <button type="submit" style="width:100%;margin-top:10px">Valider</button></form><div class="etat erreur" id="e-code"></div></li>
+    </ol>
+  </div>`;
+  $('b-coller').onclick = async () => {
+    try { $('i-code').value = (await navigator.clipboard.readText()).trim(); } catch { $('i-code').focus(); }
+  };
+  $('f-code').onsubmit = async e => {
+    e.preventDefault();
+    const code = $('i-code').value.trim(); if (!code) return;
+    $('e-code').textContent = '';
+    try {
+      const r = await fetch(CONF.api + '/oauth2/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: verif, client_id: CONF.cle }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.refresh_token) { $('e-code').textContent = 'Code refusé (' + (j.error_description || j.error || r.status) + '). Rouvre Dropbox et recopie le nouveau code.'; return; }
+      ecrire('jeton', { refresh: j.refresh_token, acces: j.access_token, expire: Date.now() + j.expires_in * 1000 });
+      effacer('verif');
+      demarrer();
+    } catch (x) { $('e-code').textContent = 'Pas de réseau : ' + x.message; }
+  };
+}
+async function deconnecter() {
+  if (!confirm('Déconnecter ce téléphone de Dropbox ? Tes choix déjà envoyés restent enregistrés.')) return;
+  try { await rpc('auth/token/revoke', null); } catch {}
+  effacer('jeton'); location.reload();
+}
+
+// ---------------------------------------------------------------- clavier (si la page est ouverte sur un ordinateur)
+document.addEventListener('keydown', e => {
+  if (!V || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || !$('tiroir') || !$('tiroir').hidden) return;
+  if (/^[1-9]$/.test(e.key) && +e.key <= V.sg.length) decider(V.sg[+e.key - 1]);
+  else if (e.key === '0') decider(null);
+  else if (e.key === ' ') { e.preventDefault(); basculer(); }
+  else if (e.key === 's' || e.key === 'S') suivante();
+});
+
+// ---------------------------------------------------------------- démarrage
+function demarrer() {
+  if (!lire('jeton')) return ecranConnexion('non connecté');
+  PC = lire('pc');
+  const cache = lire('prods.' + slug(GENRE));
+  if (PC && cache) { PRODS[GENRE] = cache; rafraichir(); }   // affichage immédiat, même sans réseau
+  if (lire('aenvoyer')) { envoiEnRetard = true; envoyer(); }  // choix faits hors ligne lors d'une visite précédente
+  actualiser(true);
+}
+demarrer();
+}
+</script>
+</body>
+</html>
