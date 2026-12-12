@@ -110,6 +110,10 @@
   ul#liste li.separateur { color: var(--doux); font-size: 12.5px; background: #120e19; }
   .sg { font-size: 11px; padding: 2px 6px; border-radius: 4px; color: #fff; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; background: var(--c); border: 1px solid var(--c); flex: none; }
   .sg.attente { background: transparent; color: var(--c); border-style: dashed; }
+  .filtre-actif { display: inline-flex; align-items: center; gap: 6px; background: #251c36; border: 1px solid var(--accent); color: var(--texte); border-radius: 8px; padding: 3px 4px 3px 9px; font-size: 12.5px; max-width: 100%; }
+  .filtre-actif span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .filtre-actif button { background: none; border: 0; color: var(--doux); font-size: 15px; padding: 2px 7px; min-height: 28px; }
+  ul#liste li .origine { font-size: 11px; color: var(--doux); white-space: nowrap; flex: none; }
   .sg.retour { --c: #9a90aa; background: transparent; color: var(--c); border-style: dashed; }
   .t-bas { padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--ligne); font-size: 13px; color: var(--doux); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
   .t-bas button { background: none; border: 1px solid var(--ligne); border-radius: 8px; padding: 8px 12px; color: var(--doux); }
@@ -244,6 +248,7 @@ const FICHIER_MOI = `appareil_${MOI.appareil}.json`;
 let PC = null, REVS = {}, AUTRES = {}, PRODS = {}, GENRE = lire('genre') || 'R&B';
 let cur = 0, fic = 0, histo = [], ajout = false, envoiEnRetard = false, envoiT = null, suiviT = null, sansReseau = false;
 let V = null;   // vue calculée du genre courant
+let FILTRE = '';   // vue par catégorie (12/12/2026) : '' tout, '!' non triées, 'sg:X', 'racine', '>' envoyées ailleurs, 'dest:G/X'
 
 function vue(g) {
   const pcg = (PC && PC.genres && PC.genres[g]) || { decisions: {}, a_ranger: [], applique: {}, sous_genres: [], sg_traites: [] };
@@ -391,13 +396,14 @@ function gabarit() {
   <header>
     <div class="ligne1"><div class="onglets" id="onglets"></div><button class="b-liste" id="b-liste">Liste</button></div>
     <div class="barre" id="barre"></div>
-    <div class="ligne2"><span id="compte"></span><span class="pc" id="pc"><i></i><span></span></span></div>
+    <div class="ligne2"><span id="compte"></span><span class="filtre-actif" id="filtre-actif" hidden><span></span><button aria-label="Enlever le filtre">✕</button></span><span class="pc" id="pc"><i></i><span></span></span></div>
   </header>
   <main id="scene"></main>
   <footer><div class="dedans"><button id="b-ranger" disabled>Ranger dans Dropbox</button><div class="statut" id="statut"></div><div class="envoi" id="envoi"></div></div></footer>
   <div id="tiroir" hidden>
     <div class="t-haut">
       <div class="l"><input type="search" id="cherche" placeholder="Chercher une prod…" autocomplete="off"><button id="b-fermer">Fermer</button></div>
+      <div class="l"><select id="filtre-cat" aria-label="Catégorie"></select></div>
       <div class="l"><select id="filtre-an"></select>
         <select id="depart" aria-label="Démarrer l'écoute à"><option value="0">Écoute à 0 %</option><option value="0.2">Écoute à 20 %</option><option value="0.3">Écoute à 30 %</option><option value="0.45">Écoute à 45 %</option></select></div>
       <label class="case"><input type="checkbox" id="non-triees"> Passer directement aux prods non triées</label>
@@ -422,9 +428,15 @@ function gabarit() {
   $('b-fermer').onclick = () => { $('tiroir').hidden = true; };
   $('cherche').oninput = rendreListe;
   $('filtre-an').onchange = rendreListe;
+  $('filtre-cat').onchange = () => { FILTRE = $('filtre-cat').value; rendreListe(); rendreFiltreActif(); };
+  $('filtre-actif').querySelector('button').onclick = () => { FILTRE = ''; rendreFiltreActif(); if (!$('tiroir').hidden) rendreListe(); };
   $('depart').onchange = () => ecrire('depart', $('depart').value);
   $('non-triees').onchange = () => ecrire('nontriees', $('non-triees').checked);
-  $('liste').onclick = e => { const li = e.target.closest('li[data-i]'); if (li) { $('tiroir').hidden = true; aller(+li.dataset.i); } };
+  $('liste').onclick = e => {
+    const li = e.target.closest('li[data-i], li[data-id]'); if (!li) return;
+    $('tiroir').hidden = true;
+    if (li.dataset.id) allerVers(li.dataset.g, li.dataset.id); else aller(+li.dataset.i);
+  };
   $('b-deco').onclick = deconnecter;
   $('b-ranger').onclick = ranger;
   const pied = document.querySelector('footer');
@@ -448,10 +460,11 @@ function rendreTete() {
   $('barre').innerHTML = V.sg.map(s => { const k = vals.filter(x => x === s).length; return `<span style="width:${100 * k / (ps.length || 1)}%;background:${couleur(s)}"></span>`; }).join('') +
     `<span style="width:${100 * nAutres / (ps.length || 1)}%;background:#7a68a0"></span>`;
   $('compte').innerHTML = `<b>${n}</b> / ${ps.length} triées`;
+  rendreFiltreActif();
 }
 async function changerGenre(g) {
   if (g === GENRE) return;
-  audio.pause(); GENRE = g; ecrire('genre', g); premierRendu = true; histo = []; fic = 0; ajout = false;
+  audio.pause(); GENRE = g; ecrire('genre', g); premierRendu = true; histo = []; fic = 0; ajout = false; FILTRE = '';
   try { await chargerProds(await lister()); } catch (e) { if (e instanceof Deconnecte) return ecranConnexion(e.message); flash('Pas de réseau', '#b91c1c'); }
   rafraichir();
 }
@@ -547,9 +560,71 @@ function htmlCategories(q, d) {
 }
 function visible(p) {
   const q = ($('cherche') && $('cherche').value || '').trim().toLowerCase(), an = $('filtre-an') ? $('filtre-an').value : '';
-  return (!q || p.titre.toLowerCase().includes(q)) && (!an || p.annees.includes(an));
+  return (!q || p.titre.toLowerCase().includes(q)) && (!an || p.annees.includes(an)) && dansFiltre(V.dec[p.id]);
+}
+// ---------------------------------------------------------------- vue par catégorie (demande d'Erwin, 12/12/2026)
+// « Voir toutes les prods EXOTIC R&B que j'ai classées, et pouvoir les changer » : celles du genre ET celles venues
+// d'autres genres (TRAP, À CLASSER…), qui restent des cartes de leur genre d'origine : les toucher ouvre ce genre.
+function dansFiltre(d) {
+  if (!FILTRE) return true;
+  if (FILTRE === '!') return !d;
+  if (FILTRE === '>') return estAutre(d);
+  if (FILTRE.startsWith('sg:')) return d === FILTRE.slice(3);
+  if (FILTRE.startsWith('dest:')) return d === FILTRE.slice(5);
+  return false;   // 'racine' : seulement des prods venues d'autres genres
+}
+function titreLocal(h, pid) {
+  const ps = ((PRODS[h] || lire('prods.' + slug(h)) || {}).prods) || [], p = ps.find(x => x.id === pid);
+  return p ? p.titre : (String(pid).split('|')[1] || pid);
+}
+function recues() {   // prods d'autres genres envoyées dans ce genre (état du PC + choix pas encore appliqués)
+  const connus = new Map((((PC && PC.genres && PC.genres[GENRE]) || {}).recues || []).map(x => [x.genre + '|' + x.id, x]));
+  const out = [];
+  for (const h of Object.keys((PC && PC.genres) || {})) {
+    if (h === GENRE) continue;
+    const vh = vue(h);
+    for (const [pid, d] of Object.entries(vh.dec)) {
+      if (!estAutre(d) || !d.startsWith(GENRE + '/')) continue;
+      const x = connus.get(h + '|' + pid);
+      out.push({ genre: h, id: pid, sous_genre: d, titre: (x && x.titre) || titreLocal(h, pid), annees: (x && x.annees) || [], attente: vh.attente.has(pid) });
+    }
+  }
+  return out.sort((a, b) => a.titre.localeCompare(b.titre));
+}
+function texteFiltre(f = FILTRE) {
+  return f === '!' ? 'Non triées' : f === '>' ? 'Envoyées ailleurs' : f === 'racine' ? `Reçues dans ${GENRE}`
+    : f.startsWith('sg:') ? f.slice(3) : f.startsWith('dest:') ? libelle(f.slice(5)) : '';
+}
+function rendreFiltreActif() {
+  const el = $('filtre-actif'); if (!el) return;
+  el.hidden = !FILTRE;
+  el.querySelector('span').textContent = FILTRE ? 'Filtre : ' + texteFiltre() : '';
+}
+function rendreFiltreCat() {
+  const s = $('filtre-cat'); if (!s || document.activeElement === s) return;
+  const ps = P(), dec = V.dec, rc = recues();
+  const n = f => ps.filter(p => f(dec[p.id])).length, nr = v => rc.filter(x => x.sous_genre === v).length;
+  const opts = [['', `Toutes les prods (${ps.length})`], ['!', `Non triées (${n(d => !d)})`]];
+  for (const sg of V.sg) opts.push(['sg:' + sg, `${sg} (${n(d => d === sg) + nr(GENRE + '/' + sg)})`]);
+  const racine = nr(GENRE + '/');
+  if (racine) opts.push(['racine', `Reçues dans ${GENRE} (${racine})`]);
+  const dests = [...new Set(ps.map(p => dec[p.id]).filter(estAutre))].sort();
+  if (dests.length) {
+    opts.push(['>', `Envoyées ailleurs (${n(estAutre)})`]);
+    for (const v of dests) opts.push(['dest:' + v, `\u00a0\u00a0${libelle(v)} (${n(d => d === v)})`]);
+  }
+  if (!opts.some(o => o[0] === FILTRE)) { FILTRE = ''; rendreFiltreActif(); }
+  s.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}" ${v === FILTRE ? 'selected' : ''}>${esc(t)}</option>`).join('');
+}
+async function allerVers(g, id) {   // prod venue d'un autre genre : on ouvre son genre d'origine, sur elle
+  await changerGenre(g);
+  const i = P().findIndex(p => p.id === id);
+  if (i < 0) return flash(`Prod introuvable dans ${g}`, '#b91c1c');
+  aller(i);
+  flash(`Prod du genre ${g} : change-la ici`, '#4a4060');
 }
 function rendreListe() {
+  rendreFiltreCat();
   let html = '', sep = false;
   P().forEach((p, i) => {
     if (!visible(p)) return;
@@ -558,6 +633,14 @@ function rendreListe() {
     html += `<li data-i="${i}" class="${i === cur ? 'actif' : ''} ${p.topline_seule ? 'seule' : ''}"><span class="nom">${esc(p.titre)}</span><span class="an">${esc(p.annees.join(' · ') || '—')}</span>` +
       (d ? `<span class="sg ${att ? 'attente' : ''}" style="--c:${couleur(d)}">${esc(libelle(d))}</span>` : att ? '<span class="sg retour">↩ origine</span>' : '') + '</li>';
   });
+  if (FILTRE.startsWith('sg:') || FILTRE === 'racine') {
+    const cible = FILTRE === 'racine' ? GENRE + '/' : GENRE + '/' + FILTRE.slice(3);
+    const q = ($('cherche').value || '').trim().toLowerCase(), an = $('filtre-an').value;
+    const rc = recues().filter(x => x.sous_genre === cible && (!q || x.titre.toLowerCase().includes(q)) && (!an || x.annees.includes(an)));
+    if (rc.length) html += `<li class="separateur">Venues d'autres genres (${rc.length}) : touche pour la changer dans son genre</li>` +
+      rc.map(x => `<li data-g="${esc(x.genre)}" data-id="${esc(x.id)}"><span class="nom">${esc(x.titre)}</span><span class="origine">de ${esc(x.genre)}</span>` +
+        `<span class="sg ${x.attente ? 'attente' : ''}" style="--c:${FILTRE === 'racine' ? '#7a68a0' : couleur(FILTRE.slice(3))}">${esc(FILTRE === 'racine' ? GENRE : FILTRE.slice(3))}</span></li>`).join('');
+  }
   $('liste').innerHTML = html || '<li class="separateur">Aucune prod pour ce filtre</li>';
   const a = $('liste').querySelector('li.actif'); if (a) a.scrollIntoView({ block: 'center' });
 }
@@ -635,13 +718,18 @@ function ajouterSousGenre(brut) {
   rendreChoix(); rendreTete();
 }
 function suivante() {
-  const ps = P(), seul = lire('nontriees') ?? true;
+  const ps = P(), seul = (lire('nontriees') ?? true) && (!FILTRE || FILTRE === '!');
   for (let k = 1; k <= ps.length; k++) {
     const i = (cur + k) % ps.length, p = ps[i];
     if (!visible(p) || (seul && V.dec[p.id])) continue;
     return aller(i);
   }
   audio.pause();
+  if (FILTRE && FILTRE !== '!') {
+    $('scene').innerHTML = `<div class="centre"><b>Plus de prod dans ce filtre</b>« ${esc(texteFiltre())} » : plus aucune prod de ${esc(GENRE)} ici.<br><br><button class="b-liste" id="b-sans-filtre">Enlever le filtre</button></div>`;
+    $('b-sans-filtre').onclick = () => { FILTRE = ''; rendreFiltreActif(); suivante(); };
+    return;
+  }
   $('scene').innerHTML = `<div class="centre"><b>Tout est trié 🎉</b>${ps.filter(p => V.dec[p.id]).length} prods classées en ${esc(GENRE)}. Appuie sur « Ranger dans Dropbox » en bas.</div>`;
 }
 function aller(i) { histo.push(cur); cur = i; fic = 0; retenirPosition(); rendreScene(true); window.scrollTo(0, 0); }
