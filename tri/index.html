@@ -279,7 +279,7 @@ async function actualiser(premier) {
   try {
     const revs = await lister();
     if (!revs['pc.json']) { if (premier) $('app').innerHTML = `<div class="centre"><b>Le PC n'a pas encore préparé le tri</b>Ouvre une fois l'outil de tri sur le PC (lancer_tri.bat), puis reviens ici.</div>`; return planifier(); }
-    if (revs['pc.json'] !== REVS['pc.json']) { PC = await telecharger('pc.json'); REVS['pc.json'] = revs['pc.json']; ecrire('pc', PC); }
+    if (revs['pc.json'] !== REVS['pc.json']) { PC = fusionPc(PC, await telecharger('pc.json')); REVS['pc.json'] = revs['pc.json']; ecrire('pc', PC); }
     if (PC.genres && !PC.genres[GENRE]) { GENRE = Object.keys(PC.genres)[0]; ecrire('genre', GENRE); premierRendu = true; }
     for (const [nom, rev] of Object.entries(revs))
       if (nom.startsWith('appareil_') && nom !== FICHIER_MOI && rev !== REVS[nom]) {
@@ -317,12 +317,43 @@ async function chargerProds(revs) {
 // ---------------------------------------------------------------- écran principal
 const P = () => (PRODS[GENRE] || { prods: [] }).prods;
 let premierRendu = true;
+// Incident du 12/12 : PC redémarré, outil fermé, l'ancienne synchro a publié un état VIDE et le téléphone a perdu
+// l'affichage de tous ses tags. Un état sans aucun choix ni sous-genre ne remplace jamais un état connu qui en avait.
+function fusionPc(ancien, neuf) {
+  if (!ancien || !ancien.genres || !neuf || !neuf.genres) return neuf;
+  for (const [g, x] of Object.entries(neuf.genres)) {
+    const a = ancien.genres[g];
+    const vide = !(x.sous_genres || []).length && !Object.keys(x.decisions || {}).length;
+    const plein = a && ((a.sous_genres || []).length || Object.keys(a.decisions || {}).length);
+    if (vide && plein) neuf.genres[g] = { ...a, applique: { ...a.applique, ...x.applique }, ranger_traite: x.ranger_traite || a.ranger_traite };
+  }
+  return neuf;
+}
+// Reprendre là où on en était : la dernière prod écoutée de chaque genre, si elle n'a pas été triée depuis.
+// Gardée aussi dans Dropbox (fichier de l'appareil) : si iOS efface la mémoire de l'appli, on reprend au même endroit.
+let positionT = null;
+function retenirPosition() {
+  const p = P()[cur]; if (!p) return;
+  MOI.position = MOI.position || {};
+  MOI.position[GENRE] = { id: p.id, quand: maintenant() };
+  ecrire('appareil', MOI);
+  clearTimeout(positionT); positionT = setTimeout(() => { if (!envoiEnRetard) deposer(FICHIER_MOI, MOI).catch(() => {}); }, 4000);
+}
+function positionDepart() {
+  let best = null;
+  for (const a of [MOI, ...Object.values(AUTRES)]) {
+    const x = ((a.position || {})[GENRE]);
+    if (x && x.id && (!best || x.quand > best.quand)) best = x;
+  }
+  const ps = P(), i = best ? ps.findIndex(p => p.id === best.id) : -1;
+  return i >= 0 && !V.dec[ps[i].id] ? i : Math.max(0, ps.findIndex(p => !V.dec[p.id]));
+}
 function rafraichir() {
   V = vue(GENRE);
   if (premierRendu || !$('scene')) {
     premierRendu = false;
     const ps = P();
-    cur = Math.max(0, ps.findIndex(p => !V.dec[p.id]));
+    cur = positionDepart();
     gabarit(); rendreScene(false);
   } else { rendreTete(); rendreEtiquette(); rendreChoix(); }
   rendreRanger(); rendreEnvoi(); rendrePc();
@@ -535,8 +566,8 @@ function suivante() {
   audio.pause();
   $('scene').innerHTML = `<div class="centre"><b>Tout est trié 🎉</b>${ps.filter(p => V.dec[p.id]).length} prods classées en ${esc(GENRE)}. Appuie sur « Ranger dans Dropbox » en bas.</div>`;
 }
-function aller(i) { histo.push(cur); cur = i; fic = 0; rendreScene(true); window.scrollTo(0, 0); }
-function precedente() { if (histo.length) { cur = histo.pop(); fic = 0; rendreScene(true); } }
+function aller(i) { histo.push(cur); cur = i; fic = 0; retenirPosition(); rendreScene(true); window.scrollTo(0, 0); }
+function precedente() { if (histo.length) { cur = histo.pop(); fic = 0; retenirPosition(); rendreScene(true); } }
 
 // ---------------------------------------------------------------- rangement : demandé ici, fait par le PC
 function demandeEnAttente() {
@@ -655,6 +686,7 @@ document.addEventListener('keydown', e => {
 
 // ---------------------------------------------------------------- démarrage
 function demarrer() {
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}   // demande à iOS de ne pas vider la mémoire
   if (!lire('jeton')) return ecranConnexion('non connecté');
   PC = lire('pc');
   const cache = lire('prods.' + slug(GENRE));
