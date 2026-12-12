@@ -61,6 +61,18 @@
   .choix button:active { transform: scale(.97); }
   .choix button.choisi { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
   .choix button.ajout { background: transparent; border: 2px dashed var(--ligne); color: var(--doux); }
+  .choix button.dest { background: #2b2438; border: 2px solid #5b4d75; color: var(--texte); }
+  .choix button.dest.choisi { border-color: #fff; }
+  .choix button.autre { border-style: solid; color: var(--texte); }
+  /* autres catégories (12/12/2026) */
+  #cats { position: fixed; inset: 0; z-index: 7; background: var(--fond); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+  #cats[hidden] { display: none; }
+  #c-liste { overflow-y: auto; flex: 1; padding: 12px 14px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
+  .groupe h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--doux); letter-spacing: .04em; }
+  .grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .grille button { background: var(--panneau); border: 1px solid var(--ligne); border-radius: 11px; padding: 13px 8px; min-height: 50px; font-weight: 650; font-size: 14.5px; overflow-wrap: anywhere; }
+  .grille button.choisi { border: 2px solid #fff; }
+  .grille button:active { transform: scale(.97); }
   form.nouveau { display: flex; gap: 8px; flex-wrap: wrap; }
   form.nouveau input { flex: 1 1 200px; background: var(--panneau); border: 1px solid var(--ligne); border-radius: 9px; padding: 11px 12px; font-size: 16px; }
   form.nouveau button { background: var(--accent); color: #140d22; border: 0; border-radius: 9px; padding: 11px 16px; font-weight: 700; }
@@ -250,7 +262,19 @@ function vue(g) {
     }
   return { dec, attente, pasEncore, sg, pcg };
 }
-const couleur = s => PALETTE[V.sg.indexOf(s) % PALETTE.length] || '#555';
+// Autre catégorie (12/12/2026) : « DRILL/ » = racine du genre DRILL, « R&B/GUITARE R&B » = sous-genre d'un autre genre.
+const estAutre = v => typeof v === 'string' && v.includes('/');
+function libelle(v) {
+  if (!estAutre(v)) return v ?? '';
+  const i = v.indexOf('/'), g = v.slice(0, i), s = v.slice(i + 1);
+  return '→ ' + (s ? `${g} › ${s}` : g);
+}
+const couleur = s => estAutre(s) ? '#4a4060' : (PALETTE[V.sg.indexOf(s) % PALETTE.length] || '#555');
+function destinationConnue(v) {
+  const cats = (PC && PC.categories) || {}, i = v.indexOf('/'), g = v.slice(0, i), s = v.slice(i + 1);
+  return g !== GENRE && g in cats && (s === '' || cats[g].includes(s));
+}
+const recents = () => (lire('recents') || []).filter(v => estAutre(v) && destinationConnue(v)).slice(0, 4);
 function encre(hex) {   // texte blanc ou sombre, celui qui se lit le mieux sur la couleur du sous-genre
   const l = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const L = 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
@@ -378,7 +402,17 @@ function gabarit() {
     </div>
     <ul id="liste"></ul>
     <div class="t-bas"><span id="t-appareil"></span><button id="b-deco">Déconnecter Dropbox</button></div>
+  </div>
+  <div id="cats" hidden>
+    <div class="t-haut">
+      <div class="l"><input type="search" id="c-cherche" placeholder="Chercher une catégorie…" autocomplete="off"><button id="c-fermer">Fermer</button></div>
+      <div class="doux" style="font-size:12.5px">Toutes les catégories du Dropbox. La prod reste dans ta liste avec l'étiquette « → catégorie » ; au rangement, elle part dans ce dossier (ses toplines dans son TOPLINES). « Retirer » la ramène à sa place d'origine.</div>
+    </div>
+    <div id="c-liste"></div>
   </div>`;
+  $('c-fermer').onclick = () => { $('cats').hidden = true; };
+  $('c-cherche').oninput = rendreCategories;
+  $('c-liste').onclick = e => { const b = e.target.closest('button[data-v]'); if (b) { $('cats').hidden = true; decider(b.dataset.v); } };
   $('depart').value = lire('depart') ?? '0.3';
   $('non-triees').checked = lire('nontriees') ?? true;
   $('b-liste').onclick = () => { $('tiroir').hidden = false; rendreListe(); };
@@ -419,7 +453,9 @@ function textePlace(p) {
 function rendreEtiquette() {
   const p = P()[cur]; if (!p || !$('etiquette')) return;
   const d = V.dec[p.id];
-  $('etiquette').innerHTML = d ? `Rangée en <b style="color:${couleur(d)}">${esc(d)}</b> ${esc(textePlace(p))}` : `Pas encore triée ${esc(textePlace(p))}`;
+  $('etiquette').innerHTML = !d ? `Pas encore triée ${esc(textePlace(p))}`
+    : estAutre(d) ? `Envoyée <b>${esc(libelle(d))}</b> ${esc(textePlace(p))}`
+    : `Rangée en <b style="color:${couleur(d)}">${esc(d)}</b> ${esc(textePlace(p))}`;
 }
 function rendreScene(jouer = true) {
   const p = P()[cur];
@@ -462,11 +498,30 @@ function rendreScene(jouer = true) {
 function rendreChoix() {
   const p = P()[cur]; if (!p || !$('choix')) return;
   const d = V.dec[p.id];
+  const dests = [...(estAutre(d) ? [d] : []), ...recents().filter(v => v !== d)];
   $('choix').innerHTML = V.sg.map((s, i) => `<button data-i="${i}" class="${d === s ? 'choisi' : ''}" style="background:${couleur(s)};color:${encre(couleur(s))}">${esc(s)}</button>`).join('') +
-    '<button class="ajout" id="b-ajout">+ Nouveau</button>';
+    dests.map(v => `<button data-v="${esc(v)}" class="dest ${v === d ? 'choisi' : ''}">${esc(libelle(v))}</button>`).join('') +
+    '<button class="ajout" id="b-ajout">+ Nouveau</button><button class="ajout autre" id="b-autre">↗ Autre catégorie</button>';
   document.querySelectorAll('#choix button[data-i]').forEach(b => b.onclick = () => decider(V.sg[+b.dataset.i]));
+  document.querySelectorAll('#choix button[data-v]').forEach(b => b.onclick = () => decider(b.dataset.v));
   $('b-ajout').onclick = () => { ajout = true; $('f-ajout').hidden = false; $('i-ajout').focus(); };
+  $('b-autre').onclick = () => { $('cats').hidden = false; $('c-cherche').value = ''; rendreCategories(); $('c-liste').scrollTop = 0; };
   if ($('b-retirer')) $('b-retirer').disabled = !d;
+}
+function rendreCategories() {
+  const cats = (PC && PC.categories) || {}, q = ($('c-cherche').value || '').trim().toLowerCase();
+  const d = (V && P()[cur]) ? V.dec[P()[cur].id] : null;
+  const ok = (...t) => !q || t.some(x => x.toLowerCase().includes(q));
+  const bouton = (v, txt) => `<button data-v="${esc(v)}" class="${v === d ? 'choisi' : ''}">${esc(txt)}</button>`;
+  const autres = Object.keys(cats).filter(g => g !== GENRE);
+  let html = '';
+  for (const g of autres.filter(g => cats[g].length)) {           // genres à sous-genres (R&B, TRAP) : un groupe chacun
+    const b = cats[g].filter(s => ok(g, s)).map(s => bouton(`${g}/${s}`, s)).join('');
+    if (b) html += `<div class="groupe"><h3>${esc(g)}</h3><div class="grille">${b}</div></div>`;
+  }
+  const simples = autres.filter(g => !cats[g].length && ok(g)).sort((a, b) => (a === 'A CLASSER') - (b === 'A CLASSER') || a.localeCompare(b));
+  if (simples.length) html += `<div class="groupe"><h3>GENRES</h3><div class="grille">${simples.map(g => bouton(`${g}/`, g)).join('')}</div></div>`;
+  $('c-liste').innerHTML = html || `<div class="centre"><b>Aucune catégorie</b>${Object.keys(cats).length ? 'Rien ne correspond à ta recherche.' : 'Le PC n\'a pas encore publié la liste des catégories : laisse le PC allumé une minute.'}</div>`;
 }
 function visible(p) {
   const q = ($('cherche') && $('cherche').value || '').trim().toLowerCase(), an = $('filtre-an') ? $('filtre-an').value : '';
@@ -479,7 +534,7 @@ function rendreListe() {
     if (p.topline_seule && !sep) { html += '<li class="separateur">Toplines sans beat trouvé (facultatif)</li>'; sep = true; }
     const d = V.dec[p.id], att = V.attente.has(p.id);
     html += `<li data-i="${i}" class="${i === cur ? 'actif' : ''} ${p.topline_seule ? 'seule' : ''}"><span class="nom">${esc(p.titre)}</span><span class="an">${esc(p.annees.join(' · ') || '—')}</span>` +
-      (d ? `<span class="sg ${att ? 'attente' : ''}" style="--c:${couleur(d)}">${esc(d)}</span>` : att ? '<span class="sg retour">↩ origine</span>' : '') + '</li>';
+      (d ? `<span class="sg ${att ? 'attente' : ''}" style="--c:${couleur(d)}">${esc(libelle(d))}</span>` : att ? '<span class="sg retour">↩ origine</span>' : '') + '</li>';
   });
   $('liste').innerHTML = html || '<li class="separateur">Aucune prod pour ce filtre</li>';
   const a = $('liste').querySelector('li.actif'); if (a) a.scrollIntoView({ block: 'center' });
@@ -539,8 +594,9 @@ function decider(sg) {
   MOI.choix[GENRE] = MOI.choix[GENRE] || {};
   MOI.choix[GENRE][p.id] = { sous_genre: sg, quand: maintenant() };
   enregistrer();
+  if (estAutre(sg)) ecrire('recents', [sg, ...(lire('recents') || []).filter(v => v !== sg)].slice(0, 8));
   V = vue(GENRE);
-  flash(sg ? `${p.titre} → ${sg}` : 'Classement retiré', sg ? couleur(sg) : '#555');
+  flash(sg ? `${p.titre} ${estAutre(sg) ? libelle(sg) : '→ ' + sg}` : 'Classement retiré', sg ? couleur(sg) : '#555');
   rendreTete(); rendreRanger();
   if (sg) suivante(); else { rendreEtiquette(); rendreChoix(); }
 }
@@ -578,7 +634,7 @@ function texteRapport(r) {
   const v = r.verification, ecart = v ? v.n_manquants + v.n_en_trop + v.n_faux : 0, nEc = Object.keys(r.ecartees || {}).length;
   let t = `${r.prods} ${pl(r.prods, 'prod')} ${pl(r.prods, 'rangée')} (${r.fichiers} fichiers)`;
   if (r.retours) t += `, dont ${r.retours} remise(s) à l'origine`;
-  if (v) t += ecart ? ` · ⚠ relecture Dropbox : ${ecart} écart(s), préviens Claude` : ` · relu dans Dropbox : les ${v.attendus} fichiers ${r.genre} sont à leur place`;
+  if (v) t += ecart ? ` · ⚠ relecture Dropbox : ${ecart} écart(s), préviens Claude` : ` · relu dans Dropbox : les ${v.attendus} fichiers ${(v.genres || [r.genre]).join(', ')} sont à leur place`;
   if (r.echecs && r.echecs.length) t += ` · ⚠ ${r.echecs.length} fichier(s) non déplacé(s) : redemande`;
   if (r.arret) t += ` · ⚠ ${r.arret}`;
   if (nEc) t += ` · ⚠ ${nEc} prod(s) laissée(s) de côté (nom déjà pris)`;
@@ -610,7 +666,7 @@ function ranger() {
   const n = V.attente.size;
   if (!n) return;
   const quand = pcVivant() && PC.outil ? 'Le PC est allumé : ça commence tout de suite.' : 'Le PC est éteint : ta demande est gardée et le rangement se fera au prochain allumage du PC.';
-  if (!confirm(`Ranger ${n} ${pl(n, 'prod')} ${GENRE} dans Dropbox ?\n\nChaque prod part dans le dossier de son sous-genre, ses toplines dans son sous-dossier TOPLINES.\n${quand}`)) return;
+  if (!confirm(`Ranger ${n} ${pl(n, 'prod')} ${GENRE} dans Dropbox ?\n\nChaque prod part dans le dossier de son sous-genre (ou de la catégorie choisie), ses toplines dans son sous-dossier TOPLINES.\n${quand}`)) return;
   MOI.ranger[GENRE] = maintenant();
   enregistrer(); rendreRanger();
   clearTimeout(suiviT); suiviT = setTimeout(actualiser, 2500);
