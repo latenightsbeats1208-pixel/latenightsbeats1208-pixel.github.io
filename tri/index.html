@@ -24,7 +24,8 @@
   button { cursor: pointer; }
   header { position: sticky; top: 0; z-index: 3; background: var(--fond); border-bottom: 1px solid var(--ligne); padding: calc(10px + env(safe-area-inset-top)) 14px 8px; }
   .ligne1 { display: flex; align-items: center; gap: 8px; }
-  .onglets { display: flex; gap: 6px; flex: 1; overflow-x: auto; }
+  .onglets { display: flex; gap: 6px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+  .onglets::-webkit-scrollbar { display: none; }
   .onglets button { background: var(--panneau); color: var(--doux); border: 1px solid var(--ligne); border-radius: 9px; padding: 8px 14px; font-weight: 650; flex: none; min-height: 40px; }
   .onglets button.actif { color: var(--texte); border-color: var(--accent); background: #251c36; }
   .b-liste { background: var(--panneau); border: 1px solid var(--ligne); border-radius: 9px; padding: 8px 12px; font-weight: 650; min-height: 40px; flex: none; }
@@ -65,6 +66,7 @@
   .choix button.dest.choisi { border-color: #fff; }
   .choix button.autre { border-style: solid; color: var(--texte); }
   /* autres catégories (12/12/2026) */
+  .choix .en-ligne { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
   #cats { position: fixed; inset: 0; z-index: 7; background: var(--fond); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
   #cats[hidden] { display: none; }
   #c-liste { overflow-y: auto; flex: 1; padding: 12px 14px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
@@ -148,6 +150,7 @@ if (['localhost', '127.0.0.1'].includes(location.hostname)) {   // essais : faux
   if (q.get('faux')) { const b = q.get('faux'); CONF.api = CONF.contenu = b; CONF.autorise = b + '/oauth2/authorize'; }
   if (q.get('cle')) CONF.cle = q.get('cle');
 }
+const SAS = 'A CLASSER';   // boîte de tri : ses prods partent vers les autres catégories (12/12/2026)
 const PALETTE = ['#7c3aed', '#d97706', '#10b981', '#3b82f6', '#ec4899', '#ef4444', '#14b8a6', '#a855f7', '#84cc16', '#f59e0b', '#06b6d4', '#e11d48'];
 const VIVANT_MS = 7 * 60 * 1000;   // le PC réécrit pc.json au moins toutes les 5 min
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -432,17 +435,23 @@ function gabarit() {
   rendreTete();
 }
 function rendreTete() {
-  const genres = PC && PC.genres ? Object.keys(PC.genres) : [GENRE];
-  $('onglets').innerHTML = genres.map(g => `<button data-g="${esc(g)}" class="${g === GENRE ? 'actif' : ''}">${esc(g)}</button>`).join('');
-  document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => changerGenre(b.dataset.g));
+  const genres = PC && PC.genres ? Object.keys(PC.genres) : [GENRE], sig = genres.join('|') + '#' + GENRE;
+  if ($('onglets').dataset.sig !== sig) {
+    $('onglets').dataset.sig = sig;
+    $('onglets').innerHTML = genres.map(g => `<button data-g="${esc(g)}" class="${g === GENRE ? 'actif' : ''}">${esc(g)}</button>`).join('');
+    document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => changerGenre(b.dataset.g));
+    const a = $('onglets').querySelector('.actif');
+    if (a) $('onglets').scrollLeft = a.offsetLeft - ($('onglets').clientWidth - a.offsetWidth) / 2;
+  }
   const ps = P(), vals = Object.values(V.dec);
-  const n = ps.filter(p => V.dec[p.id]).length;
-  $('barre').innerHTML = V.sg.map(s => { const k = vals.filter(x => x === s).length; return `<span style="width:${100 * k / (ps.length || 1)}%;background:${couleur(s)}"></span>`; }).join('');
+  const n = ps.filter(p => V.dec[p.id]).length, nAutres = vals.filter(estAutre).length;
+  $('barre').innerHTML = V.sg.map(s => { const k = vals.filter(x => x === s).length; return `<span style="width:${100 * k / (ps.length || 1)}%;background:${couleur(s)}"></span>`; }).join('') +
+    `<span style="width:${100 * nAutres / (ps.length || 1)}%;background:#7a68a0"></span>`;
   $('compte').innerHTML = `<b>${n}</b> / ${ps.length} triées`;
 }
 async function changerGenre(g) {
   if (g === GENRE) return;
-  audio.pause(); GENRE = g; ecrire('genre', g); premierRendu = true; histo = []; fic = 0;
+  audio.pause(); GENRE = g; ecrire('genre', g); premierRendu = true; histo = []; fic = 0; ajout = false;
   try { await chargerProds(await lister()); } catch (e) { if (e instanceof Deconnecte) return ecranConnexion(e.message); flash('Pas de réseau', '#b91c1c'); }
   rafraichir();
 }
@@ -499,6 +508,14 @@ function rendreChoix() {
   const p = P()[cur]; if (!p || !$('choix')) return;
   const d = V.dec[p.id];
   const dests = [...(estAutre(d) ? [d] : []), ...recents().filter(v => v !== d)];
+  if (GENRE === SAS) {
+    const cats = htmlCategories('', d);
+    $('choix').innerHTML = dests.map(v => `<button data-v="${esc(v)}" class="dest ${v === d ? 'choisi' : ''}">${esc(libelle(v))}</button>`).join('') +
+      `<div class="en-ligne">${cats || '<div class="doux">Le PC n\'a pas encore publié la liste des catégories : laisse le PC allumé une minute.</div>'}</div>`;
+    document.querySelectorAll('#choix button[data-v]').forEach(b => b.onclick = () => decider(b.dataset.v));
+    if ($('b-retirer')) $('b-retirer').disabled = !d;
+    return;
+  }
   $('choix').innerHTML = V.sg.map((s, i) => `<button data-i="${i}" class="${d === s ? 'choisi' : ''}" style="background:${couleur(s)};color:${encre(couleur(s))}">${esc(s)}</button>`).join('') +
     dests.map(v => `<button data-v="${esc(v)}" class="dest ${v === d ? 'choisi' : ''}">${esc(libelle(v))}</button>`).join('') +
     '<button class="ajout" id="b-ajout">+ Nouveau</button><button class="ajout autre" id="b-autre">↗ Autre catégorie</button>';
@@ -511,6 +528,11 @@ function rendreChoix() {
 function rendreCategories() {
   const cats = (PC && PC.categories) || {}, q = ($('c-cherche').value || '').trim().toLowerCase();
   const d = (V && P()[cur]) ? V.dec[P()[cur].id] : null;
+  const html = htmlCategories(q, d);
+  $('c-liste').innerHTML = html || `<div class="centre"><b>Aucune catégorie</b>${Object.keys(cats).length ? 'Rien ne correspond à ta recherche.' : 'Le PC n\'a pas encore publié la liste des catégories : laisse le PC allumé une minute.'}</div>`;
+}
+function htmlCategories(q, d) {
+  const cats = (PC && PC.categories) || {};
   const ok = (...t) => !q || t.some(x => x.toLowerCase().includes(q));
   const bouton = (v, txt) => `<button data-v="${esc(v)}" class="${v === d ? 'choisi' : ''}">${esc(txt)}</button>`;
   const autres = Object.keys(cats).filter(g => g !== GENRE);
@@ -521,7 +543,7 @@ function rendreCategories() {
   }
   const simples = autres.filter(g => !cats[g].length && ok(g)).sort((a, b) => (a === 'A CLASSER') - (b === 'A CLASSER') || a.localeCompare(b));
   if (simples.length) html += `<div class="groupe"><h3>GENRES</h3><div class="grille">${simples.map(g => bouton(`${g}/`, g)).join('')}</div></div>`;
-  $('c-liste').innerHTML = html || `<div class="centre"><b>Aucune catégorie</b>${Object.keys(cats).length ? 'Rien ne correspond à ta recherche.' : 'Le PC n\'a pas encore publié la liste des catégories : laisse le PC allumé une minute.'}</div>`;
+  return html;
 }
 function visible(p) {
   const q = ($('cherche') && $('cherche').value || '').trim().toLowerCase(), an = $('filtre-an') ? $('filtre-an').value : '';
