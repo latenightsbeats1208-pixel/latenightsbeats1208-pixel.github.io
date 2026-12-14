@@ -85,8 +85,13 @@
   footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; background: var(--fond); border-top: 1px solid var(--ligne);
            padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
   footer .dedans { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 5px; }
-  #b-ranger { width: 100%; background: var(--vert); color: #fff; border: 0; border-radius: 12px; padding: 14px; font-weight: 750; font-size: 16px; min-height: 52px; }
-  #b-ranger:disabled { background: var(--panneau); color: var(--doux); border: 1px solid var(--ligne); }
+  /* « Ranger tout » (14/12/2026) : à côté du rangement du genre affiché, tous les genres triés d'un coup */
+  footer .deux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  #b-ranger, #b-tout { width: 100%; background: var(--vert); color: #fff; border: 0; border-radius: 12px; padding: 7px 8px; font-weight: 750; font-size: 15.5px; min-height: 52px; line-height: 1.2; }
+  #b-tout { background: #0f766e; }
+  #b-ranger .l1, #b-tout .l1 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #b-ranger small, #b-tout small { display: block; font-size: 12.5px; font-weight: 600; opacity: .92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #b-ranger:disabled, #b-tout:disabled { background: var(--panneau); color: var(--doux); border: 1px solid var(--ligne); }
   .statut { font-size: 12.5px; line-height: 1.35; color: var(--doux); text-align: center; }
   .statut.ok { color: #6ee7b7; }
   .statut.alerte { color: #fbbf24; }
@@ -154,6 +159,7 @@ if (['localhost', '127.0.0.1'].includes(location.hostname)) {   // essais : faux
   if (q.get('faux')) { const b = q.get('faux'); CONF.api = CONF.contenu = b; CONF.autorise = b + '/oauth2/authorize'; }
   if (q.get('cle')) CONF.cle = q.get('cle');
 }
+const TOUT = '*';   // « Ranger tout » (14/12/2026) : demande ranger['*'] dans le fichier de l'appareil
 const SAS = 'A CLASSER';   // boîte de tri : ses prods partent vers les autres catégories (12/12/2026)
 const PALETTE = ['#7c3aed', '#d97706', '#10b981', '#3b82f6', '#ec4899', '#ef4444', '#14b8a6', '#a855f7', '#84cc16', '#f59e0b', '#06b6d4', '#e11d48'];
 const VIVANT_MS = 7 * 60 * 1000;   // le PC réécrit pc.json au moins toutes les 5 min
@@ -331,7 +337,7 @@ async function actualiser(premier) {
   planifier();
 }
 function planifier() {
-  const vite = PC && PC.rangement && PC.rangement.en_cours || (V && demandeEnAttente() && pcVivant());
+  const vite = PC && PC.rangement && PC.rangement.en_cours || (V && (demandeEnAttente() || demandeToutEnAttente()) && pcVivant());
   suiviT = setTimeout(() => { if (!document.hidden) actualiser(); else planifier(); }, vite ? 3000 : 15000);
 }
 async function chargerProds(revs) {
@@ -399,7 +405,7 @@ function gabarit() {
     <div class="ligne2"><span id="compte"></span><span class="filtre-actif" id="filtre-actif" hidden><span></span><button aria-label="Enlever le filtre">✕</button></span><span class="pc" id="pc"><i></i><span></span></span></div>
   </header>
   <main id="scene"></main>
-  <footer><div class="dedans"><button id="b-ranger" disabled>Ranger dans Dropbox</button><div class="statut" id="statut"></div><div class="envoi" id="envoi"></div></div></footer>
+  <footer><div class="dedans"><div class="deux"><button id="b-ranger" disabled>Ranger</button><button id="b-tout" disabled>Ranger tout</button></div><div class="statut" id="statut"></div><div class="envoi" id="envoi"></div></div></footer>
   <div id="tiroir" hidden>
     <div class="t-haut">
       <div class="l"><input type="search" id="cherche" placeholder="Chercher une prod…" autocomplete="off"><button id="b-fermer">Fermer</button></div>
@@ -439,6 +445,7 @@ function gabarit() {
   };
   $('b-deco').onclick = deconnecter;
   $('b-ranger').onclick = ranger;
+  $('b-tout').onclick = rangerTout;
   const pied = document.querySelector('footer');
   new ResizeObserver(() => document.documentElement.style.setProperty('--pied', pied.offsetHeight + 'px')).observe(pied);
   $('t-appareil').textContent = `Cet appareil : ${MOI.nom} ${MOI.appareil}`;
@@ -730,7 +737,7 @@ function suivante() {
     $('b-sans-filtre').onclick = () => { FILTRE = ''; rendreFiltreActif(); suivante(); };
     return;
   }
-  $('scene').innerHTML = `<div class="centre"><b>Tout est trié 🎉</b>${ps.filter(p => V.dec[p.id]).length} prods classées en ${esc(GENRE)}. Appuie sur « Ranger dans Dropbox » en bas.</div>`;
+  $('scene').innerHTML = `<div class="centre"><b>Tout est trié 🎉</b>${ps.filter(p => V.dec[p.id]).length} prods classées en ${esc(GENRE)}. Appuie sur « Ranger ${esc(GENRE)} » ou « Ranger tout » en bas.</div>`;
 }
 function aller(i) { histo.push(cur); cur = i; fic = 0; retenirPosition(); rendreScene(true); window.scrollTo(0, 0); }
 function precedente() { if (histo.length) { cur = histo.pop(); fic = 0; retenirPosition(); rendreScene(true); } }
@@ -743,6 +750,7 @@ function demandeEnAttente() {
 function texteRapport(r) {
   const v = r.verification, ecart = v ? v.n_manquants + v.n_en_trop + v.n_faux : 0, nEc = Object.keys(r.ecartees || {}).length;
   let t = `${r.prods} ${pl(r.prods, 'prod')} ${pl(r.prods, 'rangée')} (${r.fichiers} fichiers)`;
+  if (r.genres_ranges) t += ` dans ${r.genres_ranges.join(', ')}`;   // « Ranger tout »
   if (r.retours) t += `, dont ${r.retours} remise(s) à l'origine`;
   if (v) t += ecart ? ` · ⚠ relecture Dropbox : ${ecart} écart(s), préviens Claude` : ` · relu dans Dropbox : les ${v.attendus} fichiers ${(v.genres || [r.genre]).join(', ')} sont à leur place`;
   if (r.echecs && r.echecs.length) t += ` · ⚠ ${r.echecs.length} fichier(s) non déplacé(s) : redemande`;
@@ -750,27 +758,43 @@ function texteRapport(r) {
   if (nEc) t += ` · ⚠ ${nEc} prod(s) laissée(s) de côté (nom déjà pris)`;
   return { t, ok: !!r.ok && !nEc };
 }
+function demandeToutEnAttente() {
+  const q = MOI.ranger[TOUT];
+  return !!q && !(PC && PC.ranger_traite_tout && PC.ranger_traite_tout >= q);
+}
+function tousARanger() {   // {genre: prods à ranger}, choix du téléphone pas encore appliqués compris
+  const t = {};
+  for (const g of Object.keys((PC && PC.genres) || {})) { const n = (g === GENRE ? V : vue(g)).attente.size; if (n) t[g] = n; }
+  return t;
+}
+function etiquette(el, l1, l2) { el.innerHTML = `<span class="l1">${esc(l1)}</span>` + (l2 ? `<small>${esc(l2)}</small>` : ''); }
 function rendreRanger() {
-  const b = $('b-ranger'), st = $('statut'); if (!b) return;
+  const b = $('b-ranger'), bt = $('b-tout'), st = $('statut'); if (!b) return;
   const rg = PC && PC.rangement, n = V.attente.size;
+  const t = tousARanger(), nt = Object.values(t).reduce((a, x) => a + x, 0), ng = Object.keys(t).length;
   st.className = 'statut'; st.textContent = '';
   if (rg && rg.en_cours && pcVivant()) {
-    b.disabled = true; b.textContent = rg.total ? `Rangement… ${rg.fait} / ${rg.total} fichiers` : 'Rangement…';
-    st.textContent = `${rg.genre} · ${rg.etape || ''} · tu peux continuer à trier`;
+    b.disabled = bt.disabled = true;
+    const prog = rg.total ? `${rg.fait} / ${rg.total} fichiers` : '';
+    if (rg.genre === TOUT) { etiquette(b, `Ranger ${GENRE}`); etiquette(bt, 'Rangement…', prog); st.textContent = `Tous les genres · ${rg.etape || ''} · tu peux continuer à trier`; }
+    else { etiquette(b, 'Rangement…', prog); etiquette(bt, 'Ranger tout'); st.textContent = `${rg.genre} · ${rg.etape || ''} · tu peux continuer à trier`; }
     return;
   }
-  if (demandeEnAttente()) {
-    b.disabled = true; b.textContent = 'Rangement demandé ✓';
+  const attTout = demandeToutEnAttente();
+  if (attTout || demandeEnAttente()) {
+    b.disabled = bt.disabled = true;
+    if (attTout) { etiquette(b, `Ranger ${GENRE}`); etiquette(bt, 'Demandé ✓', `${nt} ${pl(nt, 'prod')}`); }
+    else { etiquette(b, 'Demandé ✓', `${n} ${pl(n, 'prod')}`); etiquette(bt, 'Ranger tout'); }
     st.className = 'statut alerte';
     st.textContent = !pcVivant() ? 'PC éteint : la demande est gardée, le rangement se fera tout seul au prochain allumage du PC (outil de tri ouvert).'
       : !PC.outil ? 'PC allumé mais l\'outil de tri est fermé : la demande sera faite dès son ouverture.'
       : envoiEnRetard ? 'Envoi de la demande au PC…' : 'Le PC a reçu la demande, démarrage…';
     return;
   }
-  b.disabled = n === 0;
-  b.textContent = n ? `Ranger dans Dropbox · ${n} ${pl(n, 'prod')}` : 'Tout est rangé dans Dropbox ✓';
-  if (rg && rg.erreur && rg.genre === GENRE) { st.className = 'statut alerte'; st.textContent = '⚠ Rangement arrêté : ' + rg.erreur; }
-  else if (rg && rg.rapport && rg.rapport.genre === GENRE) { const x = texteRapport(rg.rapport); st.className = 'statut ' + (x.ok ? 'ok' : 'alerte'); st.textContent = (x.ok ? '✓ ' : '') + x.t; }
+  b.disabled = n === 0; etiquette(b, `Ranger ${GENRE}`, n ? `${n} ${pl(n, 'prod')}` : 'tout est rangé ✓');
+  bt.disabled = nt === 0; etiquette(bt, 'Ranger tout', nt ? `${nt} ${pl(nt, 'prod')}${ng > 1 ? ` · ${ng} genres` : ''}` : 'tout est rangé ✓');
+  if (rg && rg.erreur && (rg.genre === GENRE || rg.genre === TOUT)) { st.className = 'statut alerte'; st.textContent = '⚠ Rangement arrêté : ' + rg.erreur; }
+  else if (rg && rg.rapport && (rg.rapport.genre === GENRE || rg.rapport.genre === TOUT)) { const x = texteRapport(rg.rapport); st.className = 'statut ' + (x.ok ? 'ok' : 'alerte'); st.textContent = (x.ok ? '✓ ' : '') + x.t; }
 }
 function ranger() {
   const n = V.attente.size;
@@ -778,6 +802,16 @@ function ranger() {
   const quand = pcVivant() && PC.outil ? 'Le PC est allumé : ça commence tout de suite.' : 'Le PC est éteint : ta demande est gardée et le rangement se fera au prochain allumage du PC.';
   if (!confirm(`Ranger ${n} ${pl(n, 'prod')} ${GENRE} dans Dropbox ?\n\nChaque prod part dans le dossier de son sous-genre (ou de la catégorie choisie), ses toplines dans son sous-dossier TOPLINES.\n${quand}`)) return;
   MOI.ranger[GENRE] = maintenant();
+  enregistrer(); rendreRanger();
+  clearTimeout(suiviT); suiviT = setTimeout(actualiser, 2500);
+}
+function rangerTout() {
+  const t = tousARanger(), nt = Object.values(t).reduce((a, x) => a + x, 0);
+  if (!nt) return;
+  const quand = pcVivant() && PC.outil ? 'Le PC est allumé : ça commence tout de suite.' : 'Le PC est éteint : ta demande est gardée et le rangement se fera au prochain allumage du PC.';
+  const liste = Object.entries(t).map(([g, x]) => `• ${g} : ${x} ${pl(x, 'prod')}`).join('\n');
+  if (!confirm(`Ranger toutes les prods triées dans Dropbox (${nt} ${pl(nt, 'prod')}) ?\n\n${liste}\n\nLes genres passent l'un après l'autre. Chaque prod part dans le dossier de son sous-genre (ou de la catégorie choisie), ses toplines dans TOPLINES.\n${quand}`)) return;
+  MOI.ranger[TOUT] = maintenant();
   enregistrer(); rendreRanger();
   clearTimeout(suiviT); suiviT = setTimeout(actualiser, 2500);
 }
