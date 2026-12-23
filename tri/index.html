@@ -339,6 +339,12 @@ ul#liste li.actif { background: var(--pierre); box-shadow: inset 3px 0 0 var(--e
 ul#liste li.seule .nom { color: var(--discret); }
 ul#liste li .nom { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 ul#liste li .an, ul#liste li .origine { color: var(--discret); font-size: 0.75rem; white-space: nowrap; flex: none; }
+ul#liste li.trouve > div { min-width: 0; flex: 1; }   /* recherche dans tout le catalogue : nom entier, puis sa categorie */
+ul#liste li.trouve .nom { display: block; white-space: normal; overflow-wrap: anywhere; }
+ul#liste li.trouve .ou { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+ul#liste li.trouve .sg { max-width: 100%; }
+ul#liste li.trouve .par { flex-basis: 100%; font-size: 0.75rem; color: var(--discret); overflow-wrap: anywhere; }
+#tiroir.recherche .t-haut > :not(:first-child), #tiroir.recherche .t-bas { display: none; }   /* place aux resultats au-dessus du clavier */
 ul#liste li.separateur { min-height: 36px; color: var(--discret); font-size: 0.8rem; background: var(--nuage); }
 .sg {
   flex: none; max-width: 140px; height: 22px; display: inline-block; line-height: 20px; padding: 0 8px; border-radius: 999px;
@@ -590,16 +596,16 @@ function planifier() {
   const vite = PC && PC.rangement && PC.rangement.en_cours || (V && (demandeEnAttente() || demandeToutEnAttente()) && pcVivant());
   suiviT = setTimeout(() => { if (!document.hidden) actualiser(); else planifier(); }, vite ? 3000 : 15000);
 }
-async function chargerProds(revs) {
-  const nom = `prods_${slug(GENRE)}.json`;
-  const cache = lire('prods.' + slug(GENRE));
-  if (PRODS[GENRE] && PRODS[GENRE].rev === revs[nom]) return;
-  if (cache && cache.rev === revs[nom]) { PRODS[GENRE] = cache; return; }
-  if (!revs[nom]) { PRODS[GENRE] = { rev: null, prods: [] }; return; }
-  if (!PRODS[GENRE]) $('app').innerHTML = `<div class="state"><b>Chargement des prods ${esc(GENRE)}…</b>Une fois par mise à jour du catalogue.</div>`;
+async function chargerProds(revs, g = GENRE) {
+  const nom = `prods_${slug(g)}.json`;
+  if (PRODS[g] && PRODS[g].rev === revs[nom]) return;
+  const cache = lire('prods.' + slug(g));
+  if (cache && cache.rev === revs[nom]) { PRODS[g] = cache; return; }
+  if (!revs[nom]) { PRODS[g] = { rev: null, prods: [] }; return; }
+  if (g === GENRE && !PRODS[g]) $('app').innerHTML = `<div class="state"><b>Chargement des prods ${esc(g)}…</b>Une fois par mise à jour du catalogue.</div>`;
   const d = await telecharger(nom);
-  PRODS[GENRE] = { rev: revs[nom], prods: d.prods };
-  ecrire('prods.' + slug(GENRE), PRODS[GENRE]);
+  PRODS[g] = { rev: revs[nom], prods: d.prods };
+  ecrire('prods.' + slug(g), PRODS[g]);
 }
 
 // ---------------------------------------------------------------- écran principal
@@ -658,7 +664,7 @@ function gabarit() {
   <footer class="pied"><div class="dedans"><div class="deux"><button type="button" id="b-ranger" disabled>Ranger</button><button type="button" id="b-tout" disabled>Ranger tout</button></div><div class="statut" id="statut" role="status"></div><div class="envoi" id="envoi"></div></div></footer>
   <div id="tiroir" hidden>
     <div class="t-haut">
-      <div class="l"><input type="search" class="champ" id="cherche" placeholder="Chercher une prod" aria-label="Chercher une prod" autocomplete="off"><button type="button" class="btn" id="b-fermer">Fermer</button></div>
+      <div class="l"><input type="search" class="champ" id="cherche" placeholder="Chercher partout" aria-label="Chercher dans toutes les prods" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button type="button" class="btn" id="b-fermer">Fermer</button></div>
       <div class="l"><select class="champ" id="filtre-cat" aria-label="Catégorie"></select></div>
       <div class="l pile"><select class="champ" id="filtre-an" aria-label="Année"></select>
         <select class="champ" id="depart" aria-label="Démarrer l'écoute à"><option value="0">Écoute à 0 %</option><option value="0.2">Écoute à 20 %</option><option value="0.3">Écoute à 30 %</option><option value="0.45">Écoute à 45 %</option></select></div>
@@ -681,15 +687,18 @@ function gabarit() {
   $('depart').value = lire('depart') ?? '0.3';
   $('non-triees').checked = lire('nontriees') ?? true;
   $('b-liste').onclick = () => { $('tiroir').hidden = false; rendreListe(); };
-  $('b-fermer').onclick = () => { $('tiroir').hidden = true; };
-  $('cherche').oninput = rendreListe;
+  $('b-fermer').onclick = () => { viderRecherche(); $('tiroir').hidden = true; };
+  $('cherche').onfocus = lireTout;   // le catalogue se prépare pendant qu'on tape
+  $('cherche').oninput = () => { clearTimeout(chercheT); chercheT = setTimeout(() => { lireTout(); rendreListe(); }, enRecherche() ? 120 : 0); };
+  $('cherche').onkeydown = e => { if (e.key === 'Enter') $('cherche').blur(); };   // « Rechercher » : range le clavier, montre les résultats
   $('filtre-an').onchange = rendreListe;
   $('filtre-cat').onchange = () => { FILTRE = $('filtre-cat').value; rendreListe(); rendreFiltreActif(); };
   $('filtre-actif').querySelector('button').onclick = () => { FILTRE = ''; rendreFiltreActif(); if (!$('tiroir').hidden) rendreListe(); };
   $('depart').onchange = () => ecrire('depart', $('depart').value);
   $('non-triees').onchange = () => ecrire('nontriees', $('non-triees').checked);
   $('liste').onclick = e => {
-    const li = e.target.closest('li[data-i], li[data-id]'); if (!li) return;
+    const li = e.target.closest('li[data-i], li[data-id], li[data-r]'); if (!li) return;
+    if (li.dataset.r) return ouvrirTrouvee(TROUVEES[+li.dataset.r]);
     $('tiroir').hidden = true;
     if (li.dataset.id) allerVers(li.dataset.g, li.dataset.id); else aller(+li.dataset.i);
   };
@@ -814,8 +823,8 @@ function htmlCategories(q, d) {
   return html;
 }
 function visible(p) {
-  const q = ($('cherche') && $('cherche').value || '').trim().toLowerCase(), an = $('filtre-an') ? $('filtre-an').value : '';
-  return (!q || p.titre.toLowerCase().includes(q)) && (!an || p.annees.includes(an)) && dansFiltre(V.dec[p.id]);
+  const an = $('filtre-an') ? $('filtre-an').value : '';
+  return (!an || p.annees.includes(an)) && dansFiltre(V.dec[p.id]);
 }
 // ---------------------------------------------------------------- vue par catégorie (demande d'Erwin, 12/12/2026)
 // « Voir toutes les prods EXOTIC R&B que j'ai classées, et pouvoir les changer » : celles du genre ET celles venues
@@ -878,7 +887,103 @@ async function allerVers(g, id) {   // prod venue d'un autre genre : on ouvre so
   aller(i);
   flash(`Prod du genre ${g} : change-la ici`);
 }
+// ---------------------------------------------------------------- recherche dans tout le catalogue (Erwin, 23/12/2026)
+// « Si j'ai un nom de prod, je le tape, il la trouve et me redirige vers la bonne catégorie. » Mêmes règles que le PC
+// (tri_sous_genres.chercher ; tests/test_recherche.py compare les deux). Les prods de chaque genre restent sur
+// l'appareil : les genres jamais ouverts sont lus une fois dans Dropbox (800 Ko en tout), puis tout marche sans réseau.
+let TROUVEES = [], chercheT = 0, lecture = false, relireApres = 0, panneLecture = false;
+const TEXTES = {};   // genre -> textes comparables de ses prods, refaits quand le genre est relu
+const enRecherche = () => !!($('cherche') && $('cherche').value.trim());
+const genresPc = () => Object.keys((PC && PC.genres) || {});
+const genresLus = () => genresPc().filter(g => PRODS[g]).length;
+function viderRecherche() { clearTimeout(chercheT); TROUVEES = []; if ($('cherche')) $('cherche').value = ''; }
+async function lireTout() {
+  for (const g of genresPc()) if (!PRODS[g]) { const c = lire('prods.' + slug(g)); if (c) PRODS[g] = c; }
+  if (lecture || Date.now() < relireApres) return;
+  lecture = true; panneLecture = false;
+  try {
+    const revs = await lister(), file = genresPc();
+    await Promise.all([1, 2, 3, 4].map(async () => {
+      while (file.length) {
+        try { await chargerProds(revs, file.shift()); } catch (e) { file.length = 0; throw e; }
+        if (!enRecherche() || !$('r-tete')) continue;
+        if (TROUVEES.length) $('r-tete').textContent = teteRecherche(); else rendreListe();   // une liste affichée ne bouge pas sous le doigt
+      }
+    }));
+  } catch (e) {
+    if (e instanceof Deconnecte) { lecture = false; return ecranConnexion(e.message); }
+    panneLecture = true;
+  }
+  lecture = false; relireApres = Date.now() + (panneLecture ? 5000 : 60000);
+  if (enRecherche() && !$('tiroir').hidden) rendreListe();
+}
+/* recherche:debut */
+function nuRecherche(s) { return (String(s).normalize('NFKD').replace(/\p{Mn}/gu, '').toLowerCase().match(/[a-z0-9#]+/g) || []).join(' '); }
+function rangRecherche(q, t) {   // 0 début du titre, 1 la phrase plus loin, 2 tous les mots, 3 milieu de mot ou mots collés ; -1 rien
+  const colle = q.replaceAll(' ', ''), tc = t.replaceAll(' ', '');
+  if (t.startsWith(q) || (colle.length >= 3 && tc.startsWith(colle))) return 0;
+  if ((' ' + t).includes(' ' + q)) return 1;
+  if (q.split(' ').every(m => (' ' + t).includes(' ' + m))) return 2;
+  return colle.length >= 3 && tc.includes(colle) ? 3 : -1;
+}
+function trierTrouvees(brut, textes) {   // textes : [[genre, prod, titre nu, [[nom, nom nu]…]]…] -> [{r, g, p, t, par}]
+  const q = nuRecherche(brut.slice(0, 120)), out = [];
+  if (!q) return out;
+  for (const [g, p, t, autres] of textes) {
+    let r = rangRecherche(q, t), par = null;
+    if (r < 0) {
+      for (const [nom, n] of autres) { const x = rangRecherche(q, n); if (x >= 0 && (r < 0 || x + 4 < r || (x + 4 === r && nom < par))) { r = x + 4; par = nom; } }
+      if (r < 0) continue;
+    }
+    out.push({ r, g, p, t, par });
+  }
+  const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  return out.sort((a, b) => a.r - b.r || !!a.p.topline_seule - !!b.p.topline_seule || cmp(a.t, b.t) || cmp(a.g, b.g));
+}
+/* recherche:fin */
+function textesRecherche() {
+  return genresPc().filter(g => PRODS[g]).flatMap(g => {
+    if (!TEXTES[g] || TEXTES[g].source !== PRODS[g])
+      TEXTES[g] = { source: PRODS[g], lignes: PRODS[g].prods.map(p => [g, p, nuRecherche(p.titre), p.fichiers.slice(1).map(f => [f.nom, nuRecherche(f.nom)])]) };
+    return TEXTES[g].lignes;
+  });
+}
+let nTrouvees = 0;
+function teteRecherche() {
+  const n = nTrouvees, lus = genresLus(), tous = genresPc().length, m = TROUVEES.length;
+  const suite = lus < tous ? (lecture ? ` · lecture du catalogue : ${lus} ${pl(lus, 'genre')} sur ${tous}` : ` · cherché dans ${lus} ${pl(lus, 'genre')} sur ${tous}, pas de réseau pour les autres`) : '';
+  if (!n) return (lus < tous ? 'Rien pour l\'instant' : `Aucune prod « ${$('cherche').value.trim()} » dans les ${tous} genres`) + suite;
+  return `${n} ${pl(n, 'prod')} ${pl(n, 'trouvée')}` + (lus < tous ? '' : ' dans tout le catalogue') + (n > m ? ` : voici les ${m} premières, précise le nom` : '') + suite;
+}
+function rendreTrouvees() {
+  const res = trierTrouvees($('cherche').value, textesRecherche()), vues = {};
+  nTrouvees = res.length;
+  TROUVEES = res.slice(0, 60).map(({ g, p, par }) => {
+    const v = vues[g] = vues[g] || vue(g), d = v.dec[p.id], i = estAutre(d) ? d.indexOf('/') : -1;
+    const [g2, s2] = i < 0 ? [g, d || ''] : [d.slice(0, i), d.slice(i + 1)];
+    return { genre: g, id: p.id, titre: p.titre, annees: p.annees, par, lieu: s2 ? `${g2} › ${s2}` : g2, triee: !!d, attente: v.attente.has(p.id) };
+  });
+  const la = P()[cur];
+  $('liste').innerHTML = `<li class="separateur" id="r-tete">${esc(teteRecherche())}</li>` + TROUVEES.map((x, i) =>
+    `<li data-r="${i}" class="trouve ${la && x.genre === GENRE && x.id === la.id ? 'actif' : ''}"><div><span class="nom">${esc(x.titre)}</span><div class="ou">` +
+    `<span class="sg ${x.attente ? 'attente' : ''}">${esc(x.lieu)}</span><span class="an">${esc([x.annees.join(' · '), x.triee ? '' : 'pas encore triée'].filter(Boolean).join(' · '))}</span>` +
+    (x.par ? `<span class="par">Fichier : ${esc(x.par)}</span>` : '') + '</div></div></li>').join('');
+  if (panneLecture) lireTout();   // réseau revenu : finit la lecture tout seul (au plus une tentative toutes les 5 s)
+}
+async function ouvrirTrouvee(x) {   // son genre s'ouvre, directement sur elle
+  if (!x) return;
+  $('cherche').blur(); viderRecherche(); $('tiroir').hidden = true;
+  if (x.genre !== GENRE) await changerGenre(x.genre);
+  if (!$('scene')) return;   // Dropbox déconnecté entre-temps
+  const i = P().findIndex(p => p.id === x.id);
+  if (i < 0) return flash(`Prod introuvable dans ${x.genre}`, 'err');
+  if (!visible(P()[i])) { FILTRE = ''; $('filtre-an').value = ''; rendreFiltreActif(); }
+  aller(i);
+  flash(`Trouvée : ${x.lieu}`);
+}
 function rendreListe() {
+  $('tiroir').classList.toggle('recherche', enRecherche());
+  if (enRecherche()) return rendreTrouvees();
   rendreFiltreCat();
   let html = '', sep = false;
   P().forEach((p, i) => {
@@ -890,8 +995,8 @@ function rendreListe() {
   });
   if (FILTRE.startsWith('sg:') || FILTRE === 'racine') {
     const cible = FILTRE === 'racine' ? GENRE + '/' : GENRE + '/' + FILTRE.slice(3);
-    const q = ($('cherche').value || '').trim().toLowerCase(), an = $('filtre-an').value;
-    const rc = recues().filter(x => x.sous_genre === cible && (!q || x.titre.toLowerCase().includes(q)) && (!an || x.annees.includes(an)));
+    const an = $('filtre-an').value;
+    const rc = recues().filter(x => x.sous_genre === cible && (!an || x.annees.includes(an)));
     if (rc.length) html += `<li class="separateur">Venues d'autres genres (${rc.length}) : touche pour la changer dans son genre</li>` +
       rc.map(x => `<li data-g="${esc(x.genre)}" data-id="${esc(x.id)}"><span class="nom">${esc(x.titre)}</span><span class="origine">de ${esc(x.genre)}</span>` +
         `<span class="sg ${x.attente ? 'attente' : ''}">${esc(FILTRE === 'racine' ? GENRE : FILTRE.slice(3))}</span></li>`).join('');
